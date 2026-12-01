@@ -48,8 +48,9 @@ export function useUpdateDevlog(id: string) {
   return useMutation({
     scope: { id: `devlog-${id}` },
     mutationFn: ({ version, ...change }: DevlogChange & { version: string }) => saveDevlog(id, change, version),
+    // The live update that follows refetches the lists, and leaves this file: it is the version answered.
     onSuccess: (log) => queryClient.setQueryData(['devlogs', 'one', id], log),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: DEVLOGS }),
+    onError: () => queryClient.invalidateQueries({ queryKey: DEVLOGS }),
   })
 }
 

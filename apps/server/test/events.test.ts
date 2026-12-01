@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { addTodo } from '@ostraka/core'
+import { addTodo, contentVersion } from '@ostraka/core'
 import { createApp } from '../src/index.ts'
 
 let contentRoot: string
@@ -21,7 +21,7 @@ afterEach(async () => {
 })
 
 type SseEvent = { event: string; data: string }
-type Change = { kind: string; id?: string }
+type Change = { kind: string; id?: string; version?: string }
 
 /**
  * Files no test writes otherwise, at the top of the content folder like `todos.json`, so their changes come through
@@ -115,20 +115,29 @@ describe('/api/events', () => {
     expect(await events.settle()).toEqual([])
   })
 
-  it('names the item for a Markdown file in a kind folder', async () => {
+  it('names the item for a Markdown file in a kind folder, with the version it has now', async () => {
     await mkdir(join(contentRoot, 'notes'))
     const events = await openEvents()
     await writeFile(join(contentRoot, 'notes', '.release-plan.md.tmp'), '# Release plan\n')
     await rename(join(contentRoot, 'notes', '.release-plan.md.tmp'), join(contentRoot, 'notes', 'release-plan.md'))
-    expect(await events.nextChange()).toEqual({ kind: 'notes', id: 'release-plan' })
+    expect(await events.nextChange()).toEqual({ kind: 'notes', id: 'release-plan', version: contentVersion('# Release plan\n') })
+  })
+
+  it('names a removed Markdown item without a version', async () => {
+    await mkdir(join(contentRoot, 'notes'))
+    await writeFile(join(contentRoot, 'notes', 'gone.md'), '# Gone\n')
+    const events = await openEvents()
+    await rm(join(contentRoot, 'notes', 'gone.md'))
+    expect(await events.nextChange()).toEqual({ kind: 'notes', id: 'gone' })
   })
 
   it("names the Sketch an agent edits in place, so the open Sketch shows the agent's change", async () => {
     await mkdir(join(contentRoot, 'sketches'))
     await writeFile(join(contentRoot, 'sketches', 'login.md'), '---\ntitle: Login\n---\n\n```mermaid\nflowchart TD\n```\n')
     const events = await openEvents()
-    await writeFile(join(contentRoot, 'sketches', 'login.md'), '---\ntitle: Login\n---\n\n```mermaid\nflowchart TD\n  a --> b\n```\n')
-    expect(await events.nextChange()).toEqual({ kind: 'sketches', id: 'login' })
+    const edited = '---\ntitle: Login\n---\n\n```mermaid\nflowchart TD\n  a --> b\n```\n'
+    await writeFile(join(contentRoot, 'sketches', 'login.md'), edited)
+    expect(await events.nextChange()).toEqual({ kind: 'sketches', id: 'login', version: contentVersion(edited) })
   })
 
   it('ignores files that are not content', async () => {

@@ -23,8 +23,12 @@ export async function contentPath(kind: ContentKind, options?: ContentRootOption
   return join(await resolveContentRoot(options), LOCATIONS[kind])
 }
 
-/** A change to content: a whole kind (`todos.json`, `people.json`), or one item of a Markdown kind by its id. */
-export type ContentChange = { kind: ContentKind; id?: string }
+/**
+ * A change to content: a whole kind (`todos.json`, `people.json`), or one item of a Markdown kind by its id. Live
+ * updates add the item's `version` as it is now (none once it is removed), so a window that already holds that
+ * version, having saved it, need not fetch it again.
+ */
+export type ContentChange = { kind: ContentKind; id?: string; version?: string }
 
 /**
  * Which content a path relative to the content root holds, or undefined for anything else (lock and temp files,
