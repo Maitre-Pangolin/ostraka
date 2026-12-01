@@ -7,8 +7,8 @@ import { useEffect, useRef, useState } from 'react'
 import { onFileRestore } from '../history/api'
 import { isStale } from './api'
 
-/** How long typing pauses before the file is saved. */
-export const SAVE_AFTER_MS = 600
+/** How long typing pauses before the file is saved: long enough that a thought typed in bursts is one save. */
+export const SAVE_AFTER_MS = 2000
 
 /** The quiet status in the file's header: Editing, Saving…, Saved. */
 export type SaveState = 'saved' | 'editing' | 'saving'

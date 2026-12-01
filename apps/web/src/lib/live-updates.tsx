@@ -1,11 +1,12 @@
-// Live updates: the server streams `{kind, id?}` whenever a content file changes, whoever changed it (this app,
+// Live updates: the server streams `{kind, id?, version?}` whenever a content file changes, whoever changed it (this app,
 // the CLI, an agent). Each event invalidates the queries of that kind, so the cache refetches; there is no
 // second client store. Query keys therefore start with the content kind: `['todos', …]`, `['notes', id]`.
+// A Markdown item's event carries the version it has now: a query already holding that item at that version (the
+// answer to this window's own save) is left alone.
 // The work overview's sources arrive the same way, as `{ kind: 'activity', id: source }`.
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
-
-type LiveChange = { kind: string; id?: string }
+import { applyChange, type LiveChange } from './apply-change'
 
 /** This window, as the server knows it: the work overview polls faster while any window is visible. */
 const CLIENT = crypto.randomUUID()
@@ -28,13 +29,7 @@ export function LiveUpdates() {
   useEffect(() => {
     const events = new EventSource(`/api/events?client=${CLIENT}`)
     events.addEventListener('message', (event) => {
-      const { kind } = JSON.parse(event.data as string) as LiveChange
-      void queryClient.invalidateQueries({ queryKey: [kind] })
-      // Tags are gathered from every kind's content, and search covers every kind.
-      if (kind !== 'activity') {
-        void queryClient.invalidateQueries({ queryKey: ['tags'] })
-        void queryClient.invalidateQueries({ queryKey: ['search'] })
-      }
+      void applyChange(queryClient, JSON.parse(event.data as string) as LiveChange)
     })
     // `ready` starts every connection, the first and each reconnect: changes made while the stream was down
     // (or before it was up) were never sent, so everything shown is refetched. The server knows this window

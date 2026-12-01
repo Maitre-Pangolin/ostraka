@@ -41,11 +41,8 @@ export function useUpdateSketch(id: string) {
   return useMutation({
     scope: { id: `sketch-${id}` },
     mutationFn: ({ version, ...change }: SketchChange & { version: string }) => saveSketch(id, change, version),
+    // The live update that follows refetches the lists and Tags, and leaves this Sketch: it is the version answered.
     onSuccess: (sketch) => queryClient.setQueryData(['sketches', 'one', id], sketch),
-    onSettled: (_sketch, _error, change) =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: SKETCHES }),
-        change.tags && queryClient.invalidateQueries({ queryKey: TAGS }),
-      ]),
+    onError: () => queryClient.invalidateQueries({ queryKey: SKETCHES }),
   })
 }

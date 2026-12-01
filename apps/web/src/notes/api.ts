@@ -53,8 +53,8 @@ export function useUpdateNote(id: string) {
   return useMutation({
     scope: { id: `note-${id}` },
     mutationFn: ({ version, ...change }: NoteChange & { version: string }) => saveNote(id, change, version),
+    // The live update that follows refetches the lists and Tags, and leaves this Note: it is the version answered.
     onSuccess: (note) => queryClient.setQueryData(['notes', 'one', id], note),
-    onSettled: (_note, _error, change) =>
-      Promise.all([queryClient.invalidateQueries({ queryKey: NOTES }), change.tags && queryClient.invalidateQueries({ queryKey: TAGS })]),
+    onError: () => queryClient.invalidateQueries({ queryKey: NOTES }),
   })
 }

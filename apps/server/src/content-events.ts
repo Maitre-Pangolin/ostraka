@@ -1,8 +1,8 @@
 // Changes to the content folder, from whoever made them (the app, the CLI, an agent's editor), as `{kind, id?}`.
-import { mkdir } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 import { relative, sep } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { contentChangeAt, resolveContentRoot, type ContentChange, type ContentRootOptions } from '@ostraka/core'
+import { contentChangeAt, contentVersion, resolveContentRoot, type ContentChange, type ContentRootOptions } from '@ostraka/core'
 import { watch, type FSWatcher } from 'chokidar'
 
 const LIVE_AFTER_READY_MS = 100
@@ -12,6 +12,16 @@ export type ContentListener = (change: ContentChange) => void
 export type ContentEvents = {
   /** Starts listening; resolves once changes are being watched, with the function that stops listening. */
   subscribe(listener: ContentListener): Promise<() => void>
+}
+
+/** A Markdown item's change with the version the item has now; one removed (or a whole kind) has none. */
+async function withVersion(change: ContentChange, path: string): Promise<ContentChange> {
+  if (change.id === undefined) return change
+  try {
+    return { ...change, version: contentVersion(await readFile(path, 'utf8')) }
+  } catch {
+    return change
+  }
 }
 
 /**
@@ -33,7 +43,7 @@ export function contentEvents(content: ContentRootOptions): ContentEvents {
     const started = watch(root, { ignoreInitial: true, depth: 1, ignored: hidden })
     started.on('all', (_event, path) => {
       const change = contentChangeAt(relative(root, path))
-      if (change) for (const listener of listeners) listener(change)
+      if (change) void withVersion(change, path).then((versioned) => listeners.forEach((listener) => listener(versioned)))
     })
     await new Promise<void>((resolve) => started.once('ready', () => resolve()))
     // On macOS, fs.watch goes through one FSEvents stream that is restarted, off-thread, for each new folder.
