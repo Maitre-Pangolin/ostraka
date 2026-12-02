@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   addPerson,
+  editPerson,
   findPeople,
   getPerson,
   ignorePerson,
@@ -12,6 +13,7 @@ import {
   PersonExistsError,
   PersonNotFoundError,
   refreshPerson,
+  unignorePerson,
   type ContentRootOptions,
 } from '../src/index.ts'
 
@@ -139,6 +141,52 @@ describe('ignorePerson', () => {
     expect(await ignorePerson('zoe-p', options)).toEqual({ id: 'zoe-p', name: 'Zoe P', aliases: [], ignored: true })
     expect(await getPerson('zoe-p', options)).toMatchObject({ ignored: true })
     await expect(ignorePerson('nobody', options)).rejects.toThrow(PersonNotFoundError)
+  })
+})
+
+describe('unignorePerson', () => {
+  it('takes a Person off the ignore list, so one with no email is a Stub Person again', async () => {
+    await addPerson({ id: 'zoe-p', name: 'Zoe P', ignored: true }, options)
+    expect(await unignorePerson('zoe-p', options)).toEqual({ id: 'zoe-p', name: 'Zoe P', aliases: [] })
+    expect(JSON.parse(await readFile(peopleFile(), 'utf8'))).toEqual({ people: [{ id: 'zoe-p', name: 'Zoe P', aliases: [] }] })
+    await expect(unignorePerson('nobody', options)).rejects.toThrow(PersonNotFoundError)
+  })
+})
+
+describe('editPerson', () => {
+  it('sets the fields given, clears the identities given as null and keeps the rest', async () => {
+    await addPerson({ name: 'Ilse Vantongeren', email: 'ilse@corp.example', slackId: 'U01', gitlabUsername: 'ivant' }, options)
+    const edited = await editPerson(
+      'ilse-vantongeren',
+      { name: 'Ilse V.', aliases: ['Ilse', 'Ilse V.', 'Ilse'], slackHandle: '@ilse', gitlabUsername: null },
+      options,
+    )
+    expect(edited).toEqual({
+      id: 'ilse-vantongeren',
+      name: 'Ilse V.',
+      aliases: ['Ilse'],
+      email: 'ilse@corp.example',
+      slackId: 'U01',
+      slackHandle: 'ilse',
+    })
+    expect(await getPerson('ilse-vantongeren', options)).toEqual(edited)
+  })
+
+  it('makes a Stub Person complete by giving them an email, and a stub again by clearing it', async () => {
+    await addPerson({ id: 'milena-s', name: 'Milena S' }, options)
+    expect(await editPerson('milena-s', { email: 'milena@corp.example' }, options)).toMatchObject({ email: 'milena@corp.example' })
+    expect(await editPerson('milena-s', { email: null }, options)).toEqual({ id: 'milena-s', name: 'Milena S', aliases: [] })
+  })
+
+  it('refuses an invalid edit, an email someone else has and an unknown id, writing nothing', async () => {
+    await addPerson({ name: 'Bram Okonkwo', email: 'bram@corp.example' }, options)
+    await addPerson({ id: 'milena-s', name: 'Milena S' }, options)
+    const before = await readFile(peopleFile(), 'utf8')
+    await expect(editPerson('milena-s', { email: 'not an email' }, options)).rejects.toThrow(/email/)
+    await expect(editPerson('milena-s', { name: ' ' }, options)).rejects.toThrow(/name/)
+    await expect(editPerson('milena-s', { email: 'BRAM@corp.example' }, options)).rejects.toThrow(PersonExistsError)
+    await expect(editPerson('nobody', { name: 'Nobody' }, options)).rejects.toThrow(PersonNotFoundError)
+    expect(await readFile(peopleFile(), 'utf8')).toBe(before)
   })
 })
 

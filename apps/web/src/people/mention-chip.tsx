@@ -71,8 +71,8 @@ function KnownMention({ person, inEditor }: { person: Person; inEditor?: boolean
   )
 }
 
-/** A Stub Person's Mention: underlined with dots until the `people` skill fills them in. */
-const STUB_UNDERLINE = 'underline decoration-dotted decoration-1 underline-offset-[3px]'
+/** A Stub Person's Mention (and name in the People view): underlined with dots until the `people` skill fills them in. */
+export const STUB_UNDERLINE = 'underline decoration-dotted decoration-1 underline-offset-[3px]'
 
 /** A Mention of a Person picked from "Add Person", written to the People directory when the text is saved. */
 function NewMention({ person, inEditor }: { person: NewPerson; inEditor?: boolean }) {
@@ -167,9 +167,14 @@ function PersonHeading({ name, id, stub }: { name: string; id: string; stub?: bo
         <p className="truncate text-sm font-medium">{name}</p>
         <p className="text-muted-foreground truncate text-[11px]">{mentionToken(id)}</p>
       </div>
-      {stub && <span className="text-muted-foreground shrink-0 rounded-full border px-1.5 py-px text-[11px]">Incomplete</span>}
+      {stub && <PersonPill>Incomplete</PersonPill>}
     </div>
   )
+}
+
+/** A muted outline pill after a Person's name: "Incomplete" for a Stub Person, "Ignored" in the People view. */
+export function PersonPill({ children }: { children: ReactNode }) {
+  return <span className="text-muted-foreground shrink-0 rounded-full border px-1.5 py-px text-[11px]">{children}</span>
 }
 
 function ContactRow({ icon, label, value, href }: { icon: ReactNode; label: string; value?: string; href?: string }) {

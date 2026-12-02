@@ -14,15 +14,16 @@ const holds = (data: unknown, { id, version }: LiveChange) =>
   (data as { version?: unknown }).version === version
 
 /**
- * Refetches what a change touched: its kind's queries (but one already holding the item as it is now), Tags and
- * search. A change to an item this window is still saving waits for the save's answer, so it is not fetched twice.
+ * Refetches what a change touched: its kind's queries (but one already holding the item as it is now), Tags, the
+ * Mention counts and search. A change to an item this window is still saving waits for the save's answer, so it is not fetched twice.
  */
 export async function applyChange(queryClient: QueryClient, change: LiveChange): Promise<void> {
   if (change.id !== undefined && change.version !== undefined) await ownWritesTo(`/${change.kind}/${encodeURIComponent(change.id)}`)
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: [change.kind], predicate: (query) => !holds(query.state.data, change) }),
-    // Tags are gathered from every kind's content, and search covers every kind.
+    // Tags and Mention counts are gathered from every kind's content, and search covers every kind.
     change.kind !== 'activity' && queryClient.invalidateQueries({ queryKey: ['tags'] }),
+    change.kind !== 'activity' && queryClient.invalidateQueries({ queryKey: ['people', 'mentions'] }),
     change.kind !== 'activity' && queryClient.invalidateQueries({ queryKey: ['search'] }),
   ])
 }

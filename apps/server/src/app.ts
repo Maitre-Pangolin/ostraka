@@ -12,7 +12,7 @@ import type { Credentials } from './keychain.ts'
 import { devlogRoutes } from './devlogs.ts'
 import { historyRoutes } from './history.ts'
 import { noteRoutes } from './notes.ts'
-import { peopleRoutes } from './people.ts'
+import { mentionRoutes, peopleRoutes } from './people.ts'
 import { noReferenceLookup, referenceRoutes, type ReferenceLookup } from './references.ts'
 import { searchRoutes, throwawaySearch, type Search } from './search.ts'
 import { settingsRoutes } from './settings.ts'
@@ -91,6 +91,7 @@ export function createApp({
   app.route('/api/history', historyRoutes(content))
   app.route('/api/references', referenceRoutes(references))
   app.route('/api/people', peopleRoutes(content))
+  app.route('/api/mentions', mentionRoutes(content))
   app.route('/api/search', searchRoutes(search, content))
 
   // Live updates: one stream of `{kind, id?}` changes, to content and to the work overview (`{ kind: 'activity',

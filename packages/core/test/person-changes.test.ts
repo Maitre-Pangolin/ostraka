@@ -11,6 +11,7 @@ import {
   getPerson,
   listPeople,
   listStubPeople,
+  mentionCounts,
   mergePerson,
   PersonChangeError,
   personMentions,
@@ -70,6 +71,17 @@ describe('personMentions', () => {
       { file: 'devlogs/2026-11-02.md', count: 2 },
     ])
     expect(await personMentions('nobody', options)).toEqual([])
+  })
+})
+
+describe('mentionCounts', () => {
+  it('counts the Mentions of every id across Todos, Notes and Dev logs', async () => {
+    await mentionEverywhere()
+    expect(await mentionCounts(options)).toEqual({ 'milena-s': 7, 'milena-sx': 1, bram: 1 })
+  })
+
+  it('is empty when nothing mentions anyone', async () => {
+    expect(await mentionCounts(options)).toEqual({})
   })
 })
 
