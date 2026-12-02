@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { BookText, CheckSquare, Lightbulb, Moon, Rows3, Rows4, Settings, Shapes, Sun, Tags, type LucideIcon } from 'lucide-react'
+import { BookText, CheckSquare, Lightbulb, Moon, Settings, Shapes, Sun, Tags, type LucideIcon } from 'lucide-react'
 import type { ReactElement } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useAppearance } from './appearance'
@@ -26,9 +26,9 @@ function RailItem({ label, icon: Icon, render }: { label: string; icon: LucideIc
   )
 }
 
-/** The left rail: sections on top; density, theme, Tags and Settings at the bottom. */
+/** The left rail: sections on top; theme, Tags and Settings at the bottom. */
 export function Rail() {
-  const { theme, setTheme, density, setDensity } = useAppearance()
+  const { theme, setTheme } = useAppearance()
   return (
     <nav aria-label="Sections" className="bg-muted/40 flex w-12 shrink-0 flex-col items-center gap-1 border-r py-2">
       <Logo className="mb-2 size-7 shrink-0" />
@@ -36,11 +36,6 @@ export function Rail() {
         <RailItem key={to} label={label} icon={icon} render={<Link to={to} />} />
       ))}
       <span className="flex-1" />
-      <RailItem
-        label={density === 'compact' ? 'Compact (switch to comfy)' : 'Comfy (switch to compact)'}
-        icon={density === 'compact' ? Rows4 : Rows3}
-        render={<button type="button" onClick={() => setDensity(density === 'compact' ? 'comfy' : 'compact')} />}
-      />
       <RailItem
         label={theme === 'dark' ? 'Dark (switch to light)' : 'Light (switch to dark)'}
         icon={theme === 'dark' ? Moon : Sun}
