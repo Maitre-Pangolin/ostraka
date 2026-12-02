@@ -34,7 +34,7 @@ describe('ostraka note', () => {
     await writeFile(noteFile('bad'), '# No header\n')
     const listed = await ostraka('note', 'list')
     expect(listed.code).toBe(0)
-    expect(listed.stdout).toContain('plan  Release plan  #work #idea\n')
+    expect(listed.stdout).toContain('plan  Release plan  #idea #work\n')
     expect(listed.stdout).toMatch(/bad  broken: No YAML header/)
   })
 

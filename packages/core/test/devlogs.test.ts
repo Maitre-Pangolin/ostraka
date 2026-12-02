@@ -37,6 +37,15 @@ sources: [todos, gitlab, jira, slack]
 - Waiting on @jane for the rollout date
 `
 
+describe('Dev log Tags', () => {
+  it("reads a day's and a monthly summary's Tags in alphabetical order", async () => {
+    await writeDevlog('2026-10-29', DAY.replace('tags: [billing, code-review]', 'tags: [code-review, billing]'))
+    await writeDevlog('2026-10', '---\ntags: [zeta, alpha]\n---\n\nSummary\n')
+    expect(await readDevlog('2026-10-29', options)).toMatchObject({ tags: ['billing', 'code-review'] })
+    expect(await readDevlog('2026-10', options)).toMatchObject({ tags: ['alpha', 'zeta'] })
+  })
+})
+
 describe('listDevlogs', () => {
   it('lists no Dev logs before there is a devlogs folder', async () => {
     expect(await listDevlogs(options)).toEqual([])

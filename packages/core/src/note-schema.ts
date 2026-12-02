@@ -1,10 +1,8 @@
 // The Note format: `notes/<id>.md`, a YAML header then a Markdown body. Imports only zod, so the web app can share
 // these types. An Idea is a Note tagged `idea`, not a kind of its own.
 import { z } from 'zod'
+import { TagListSchema } from './tag-name.ts'
 import { parseSearchText } from './todo-filter.ts'
-
-/** Flat, lowercase and hyphenated, as on Todos. */
-const tag = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Tags are lowercase and hyphenated')
 
 /** The Tag that makes a Note an Idea. */
 export const IDEA_TAG = 'idea'
@@ -15,21 +13,21 @@ export const IDEA_TAG = 'idea'
  */
 export const NoteHeaderSchema = z.looseObject({
   title: z.string().optional(),
-  tags: z.array(tag).default([]),
+  tags: TagListSchema.default([]),
 })
 export type NoteHeader = z.infer<typeof NoteHeaderSchema>
 
 /** What starting a Note takes: an optional title (its first heading) and Tags. */
 export const NewNoteSchema = z.strictObject({
   title: z.string().trim().optional(),
-  tags: z.array(tag).optional(),
+  tags: TagListSchema.optional(),
 })
 export type NewNote = z.infer<typeof NewNoteSchema>
 
 /** A change to a Note: a new Markdown body (without the header), new Tags, or both. */
 export const NoteChangeSchema = z.strictObject({
   body: z.string().optional(),
-  tags: z.array(tag).optional(),
+  tags: TagListSchema.optional(),
 })
 export type NoteChange = z.infer<typeof NoteChangeSchema>
 

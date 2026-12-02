@@ -10,6 +10,7 @@ import { defaultTagColor, type Tag } from './tag-color.ts'
 import { listDevlogs } from './devlogs.ts'
 import { listNotes } from './notes.ts'
 import { listSketches } from './sketches.ts'
+import { sortTags } from './tag-name.ts'
 import { readTagsFile } from './tags.ts'
 import { compareFinishedTodos, compareOpenTodos, localDay } from './todo-order.ts'
 import {
@@ -105,7 +106,7 @@ function applyText(todo: Editable, typed: { title?: string; description?: string
   if (title && !title.text) throw new TodoInputError('A Todo needs a title, not only #tag, *prio or ^date')
   const result: Editable = {
     title: title?.text ?? todo.title,
-    tags: [...new Set([...todo.tags, ...(title?.tags ?? []), ...(description?.tags ?? [])])],
+    tags: sortTags([...new Set([...todo.tags, ...(title?.tags ?? []), ...(description?.tags ?? [])])]),
     priority: description?.priority ?? title?.priority ?? todo.priority,
   }
   const due = description?.due ?? title?.due ?? todo.due

@@ -130,7 +130,13 @@ describe('addTodo', () => {
 
   it('applies properties already pulled out in quick entry, then the tokens still in the text', async () => {
     const todo = await addTodo({ title: 'Ship it *low #api', tags: ['infra', 'api'], priority: 'high', due: '2026-11-10' }, options)
-    expect(todo).toMatchObject({ title: 'Ship it', tags: ['infra', 'api'], priority: 'low', due: '2026-11-10' })
+    expect(todo).toMatchObject({ title: 'Ship it', tags: ['api', 'infra'], priority: 'low', due: '2026-11-10' })
+  })
+
+  it('keeps Tags in alphabetical order, given or typed', async () => {
+    const todo = await addTodo({ title: 'Ship #web it #core', tags: ['ux', 'api'] }, options)
+    expect(todo.tags).toEqual(['api', 'core', 'ux', 'web'])
+    expect(JSON.parse(await readFile(todosFile(), 'utf8')).todos[0].tags).toEqual(['api', 'core', 'ux', 'web'])
   })
 
   it('rejects a title that is only tokens', async () => {
@@ -298,7 +304,7 @@ describe('updateTodo', () => {
     expect(changed).toMatchObject({
       title: 'Ship it today',
       description: 'Check the logs',
-      tags: ['infra', 'api'],
+      tags: ['api', 'infra'],
       priority: 'high',
       due: '2026-11-02',
     })

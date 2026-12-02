@@ -1,5 +1,6 @@
 // Todos over the server API, as TanStack Query hooks. The server sorts; the cache holds its answer as is.
 import { defaultTagColor, type Tag, type TagColor } from '@ostraka/core/tag-color'
+import { sortTags } from '@ostraka/core/tag-name'
 import type { DropTodo, NewTodo, SubTodo as StoredSubTodo, Todo as StoredTodo, TodoChange } from '@ostraka/core/todo-schema'
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { patch, post, remove, request } from '@/lib/api'
@@ -91,7 +92,7 @@ function editItem(todos: Todo[] | undefined, id: string, edit: Edit) {
 /** The cached item with a change applied as the server will (tokens still in the text are left to the server). */
 function changed(todo: SubTodo, change: TodoChange): SubTodo {
   const { due, ...rest } = change
-  const next: SubTodo = { ...todo, ...rest }
+  const next: SubTodo = { ...todo, ...rest, tags: sortTags(rest.tags ?? todo.tags) }
   if (due === null) delete next.due
   else if (due !== undefined) next.due = due
   if (next.description !== undefined && !next.description.trim()) delete next.description

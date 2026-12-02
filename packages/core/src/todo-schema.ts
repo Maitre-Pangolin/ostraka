@@ -1,5 +1,6 @@
 // The `todos.json` format. Imports only zod, so the web app can share these types.
 import { z } from 'zod'
+import { TagListSchema } from './tag-name.ts'
 
 export const PRIORITIES = ['high', 'medium', 'low', 'none'] as const
 export const TODO_STATUSES = ['open', 'done', 'dropped'] as const
@@ -22,7 +23,8 @@ const fields = {
   priority: z.enum(PRIORITIES),
   /** Day only, local: YYYY-MM-DD. */
   due: day.optional(),
-  tags: z.array(z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Tags are lowercase and hyphenated')),
+  /** Alphabetical (`TagListSchema`). */
+  tags: TagListSchema,
   status: z.enum(TODO_STATUSES),
   dropReason: z.string().optional(),
   createdAt: z.iso.datetime(),

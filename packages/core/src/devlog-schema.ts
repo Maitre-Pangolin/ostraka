@@ -2,9 +2,7 @@
 // `devlogs/<YYYY-MM>.md` the Dev log skill writes from a month's days. Each is a YAML header then a Markdown body.
 // Imports only zod, so the web app can share these types. Documented for agents in `.claude/skills/devlog/format.md`.
 import { z } from 'zod'
-
-/** Flat, lowercase and hyphenated, as on Todos and Notes. */
-const tag = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Tags are lowercase and hyphenated')
+import { TagNameSchema as tag, sortTags } from './tag-name.ts'
 
 /** A day's file name and `date:`: `YYYY-MM-DD`. */
 export const DAY_ID = /^\d{4}-\d{2}-\d{2}$/
@@ -24,7 +22,7 @@ export { DEVLOG_SECTIONS } from './devlog-days.ts'
 export const DevlogHeaderSchema = z
   .looseObject({
     date: z.string({ error: 'date is the day, as YYYY-MM-DD' }).regex(DAY_ID, 'date is the day, as YYYY-MM-DD'),
-    tags: z.array(tag).max(MAX_DEVLOG_TAGS, `At most ${MAX_DEVLOG_TAGS} Tags on a day`).default([]),
+    tags: z.array(tag).max(MAX_DEVLOG_TAGS, `At most ${MAX_DEVLOG_TAGS} Tags on a day`).transform(sortTags).default([]),
     sources: z.array(z.string().regex(/^[a-z0-9-]+$/, 'Sources are lowercase names, such as gitlab')).default([]),
     off: z.literal(true, 'off is true for an off day, or left out').optional(),
     label: z.string().trim().min(1).optional(),
@@ -38,7 +36,7 @@ export type DevlogHeader = z.infer<typeof DevlogHeaderSchema>
 /** A monthly summary's header: its month (optional, the file name says it) and Tags. Other keys are kept. */
 export const MonthlySummaryHeaderSchema = z.looseObject({
   month: z.string().regex(MONTH_ID, 'month is YYYY-MM').optional(),
-  tags: z.array(tag).default([]),
+  tags: z.array(tag).transform(sortTags).default([]),
 })
 export type MonthlySummaryHeader = z.infer<typeof MonthlySummaryHeaderSchema>
 

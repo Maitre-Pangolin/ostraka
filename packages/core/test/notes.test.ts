@@ -115,6 +115,11 @@ describe('readNote', () => {
     expect(await readNote('bad', options)).toMatchObject({ id: 'bad', error: expect.stringMatching(/header/i) })
   })
 
+  it('reads Tags in alphabetical order, whatever order the header has them in', async () => {
+    await writeNote('n', '---\ntags: [work, api, idea]\n---\n\nText\n')
+    expect(await readNote('n', options)).toMatchObject({ tags: ['api', 'idea', 'work'] })
+  })
+
   it('finds no Note for an unknown id or one that leaves the notes folder', async () => {
     await expect(readNote('nope', options)).rejects.toThrow(MarkdownFileNotFoundError)
     await expect(readNote('../todos', options)).rejects.toThrow(MarkdownFileNotFoundError)
@@ -129,7 +134,7 @@ describe('updateNote', () => {
     const { version } = (await readNote('n', options)) as Note
     const note = await updateNote('n', { body: '* one\n* two' }, { ...options, ifVersion: version })
     expect(await readFile(noteFile('n'), 'utf8')).toBe(`${HEADER}- one\n- two\n`)
-    expect(note).toMatchObject({ body: '- one\n- two\n', tags: ['work', 'idea'] })
+    expect(note).toMatchObject({ body: '- one\n- two\n', tags: ['idea', 'work'] })
     expect(note.version).not.toBe(version)
   })
 
@@ -141,11 +146,11 @@ describe('updateNote', () => {
     expect((await stat(noteFile('n'))).mtime).toEqual(new Date(2026, 0, 1))
   })
 
-  it('changes Tags by rewriting only the tags line', async () => {
+  it('changes Tags by rewriting only the tags line, in alphabetical order', async () => {
     await writeNote('n', `${HEADER}Body\n`)
     await updateNote('n', { tags: ['work', 'release-plan'] }, options)
     expect(await readFile(noteFile('n'), 'utf8')).toBe(
-      '---\ntitle:   Odd   spacing  # a comment\ntags: [work, release-plan]   # keep me\nextra: {a: 1}\n---\n\nBody\n',
+      '---\ntitle:   Odd   spacing  # a comment\ntags: [release-plan, work]   # keep me\nextra: {a: 1}\n---\n\nBody\n',
     )
   })
 
