@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { CalendarDays, CheckSquare, Moon, NotebookText, Settings, Shapes, Sun, Tags, type LucideIcon } from 'lucide-react'
+import { CalendarDays, CheckSquare, Moon, NotebookText, Settings, Shapes, Sun, Tags, UsersRound, type LucideIcon } from 'lucide-react'
 import type { ReactElement } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useAppearance } from './appearance'
@@ -26,7 +26,7 @@ function RailItem({ label, icon: Icon, render }: { label: string; icon: LucideIc
   )
 }
 
-/** The left rail: sections on top; theme, Tags and Settings at the bottom. */
+/** The left rail: sections on top; theme, Tags, People and Settings at the bottom. */
 export function Rail() {
   const { theme, setTheme } = useAppearance()
   return (
@@ -42,6 +42,7 @@ export function Rail() {
         render={<button type="button" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} />}
       />
       <RailItem label="Tags" icon={Tags} render={<Link to="/tags" />} />
+      <RailItem label="People" icon={UsersRound} render={<Link to="/people" />} />
       <RailItem label="Settings" icon={Settings} render={<Link to="/settings" />} />
     </nav>
   )

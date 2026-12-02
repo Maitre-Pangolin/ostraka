@@ -26,23 +26,33 @@ const MARKDOWN = {
 const countIn = (text: string, id: string) => findMentions(text).filter((found) => found.id === id).length
 
 /**
- * Where a Person is mentioned: `todos.json` (titles, descriptions and drop reasons of every Todo and Sub-todo), then
- * each Note and Dev log, by path. Files that don't mention them, and Markdown files with a broken header, are left out.
+ * Every text that can hold Mentions, by file: `todos.json` (titles, descriptions and drop reasons of every Todo and
+ * Sub-todo), then each Note and Dev log, by path. Markdown files with a broken header are left out.
  */
-export async function personMentions(id: string, options: PeopleOptions = {}): Promise<MentionUse[]> {
-  const todoCount = (await allTodoItems(options))
-    .flatMap((item) => [item.title, item.description ?? '', item.dropReason ?? ''])
-    .reduce((sum, text) => sum + countIn(text, id), 0)
-  const uses: MentionUse[] = todoCount ? [{ file: 'todos.json', count: todoCount }] : []
+async function mentionTexts(options: PeopleOptions): Promise<{ file: string; texts: string[] }[]> {
+  const todoTexts = (await allTodoItems(options)).flatMap((item) => [item.title, item.description ?? '', item.dropReason ?? ''])
+  const files = [{ file: 'todos.json', texts: todoTexts }]
   for (const kind of ['notes', 'devlogs'] as const) {
-    const files = (await MARKDOWN[kind].list(options)).toSorted((a, b) => a.id.localeCompare(b.id))
-    for (const file of files) {
-      if (isBrokenFile(file)) continue
-      const count = countIn(file.body, id)
-      if (count) uses.push({ file: `${kind}/${file.id}.md`, count })
-    }
+    const found = (await MARKDOWN[kind].list(options)).toSorted((a, b) => a.id.localeCompare(b.id))
+    for (const file of found) if (!isBrokenFile(file)) files.push({ file: `${kind}/${file.id}.md`, texts: [file.body] })
   }
-  return uses
+  return files
+}
+
+/** Where a Person is mentioned, in the order of `mentionTexts`. Files that don't mention them are left out. */
+export async function personMentions(id: string, options: PeopleOptions = {}): Promise<MentionUse[]> {
+  return (await mentionTexts(options))
+    .map(({ file, texts }) => ({ file, count: texts.reduce((sum, text) => sum + countIn(text, id), 0) }))
+    .filter((use) => use.count > 0)
+}
+
+/** How many times each id is mentioned in Todos, Notes and Dev logs, in or out of the People directory. */
+export async function mentionCounts(options: PeopleOptions = {}): Promise<Record<string, number>> {
+  const counts = new Map<string, number>()
+  for (const { texts } of await mentionTexts(options)) {
+    for (const text of texts) for (const { id } of findMentions(text)) counts.set(id, (counts.get(id) ?? 0) + 1)
+  }
+  return Object.fromEntries(counts)
 }
 
 /** Rewrites every Mention of `from` as one of `to`, and says how many there were in each file. */

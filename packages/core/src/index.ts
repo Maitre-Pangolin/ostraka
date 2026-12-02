@@ -226,15 +226,20 @@ export {
   NewPersonSchema,
   PeopleFileSchema,
   PERSON_ID,
+  PersonEditSchema,
   PersonIdentitiesSchema,
+  PersonMergeSchema,
+  PersonRenameSchema,
   PersonSchema,
   type NewPerson,
   type PeopleFile,
   type Person,
+  type PersonEdit,
   type PersonIdentities,
 } from './person-schema.ts'
 export {
   addPerson,
+  editPerson,
   findPeople,
   getPerson,
   ignorePerson,
@@ -244,9 +249,11 @@ export {
   PersonExistsError,
   PersonNotFoundError,
   refreshPerson,
+  unignorePerson,
   type PeopleOptions,
 } from './people.ts'
 export {
+  mentionCounts,
   mergePerson,
   PersonChangeError,
   personMentions,

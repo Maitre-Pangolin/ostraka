@@ -12,11 +12,13 @@ import {
   isStubPerson,
   NewPersonSchema,
   PeopleFileSchema,
+  PersonEditSchema,
   PersonIdentitiesSchema,
   PersonSchema,
   type NewPerson,
   type PeopleFile,
   type Person,
+  type PersonEdit,
   type PersonIdentities,
 } from './person-schema.ts'
 
@@ -114,12 +116,46 @@ export async function refreshPerson(id: string, identities: PersonIdentities, op
   })
 }
 
+/**
+ * Edits a Person in place, as the People view does: a name, aliases (the name itself and repeats left out) and
+ * identities, each one given replacing the stored one and an identity given as null cleared. The id changes only
+ * through `renamePerson`, which rewrites their Mentions.
+ */
+export async function editPerson(id: string, edit: PersonEdit, options: PeopleOptions = {}): Promise<Person> {
+  const { name, aliases, ...identities } = PersonEditSchema.parse(edit)
+  return updatePeople(options, (file) => {
+    const at = file.people.findIndex((person) => person.id === id)
+    if (at < 0) throw new PersonNotFoundError(`No Person ${id} in the People directory.`)
+    const person: Person = { ...file.people[at]! }
+    if (name !== undefined) person.name = name
+    if (aliases !== undefined) person.aliases = aliases
+    person.aliases = [...new Set(person.aliases)].filter((alias) => alias !== person.name)
+    for (const [key, value] of Object.entries(identities) as [keyof PersonIdentities, string | null | undefined][]) {
+      if (value === null) delete person[key]
+      else if (value !== undefined) person[key] = value
+    }
+    assertEmailFree(file.people, person)
+    file.people[at] = person
+    return person
+  })
+}
+
 /** Marks a Person ignored: skills no longer offer to add or fill them, so they stop being a Stub Person. */
 export async function ignorePerson(id: string, options: PeopleOptions = {}): Promise<Person> {
   return updatePeople(options, (file) => {
     const person = file.people.find((candidate) => candidate.id === id)
     if (!person) throw new PersonNotFoundError(`No Person ${id} in the People directory.`)
     person.ignored = true
+    return person
+  })
+}
+
+/** Takes a Person off the ignore list: with no email, they are a Stub Person again. */
+export async function unignorePerson(id: string, options: PeopleOptions = {}): Promise<Person> {
+  return updatePeople(options, (file) => {
+    const person = file.people.find((candidate) => candidate.id === id)
+    if (!person) throw new PersonNotFoundError(`No Person ${id} in the People directory.`)
+    delete person.ignored
     return person
   })
 }

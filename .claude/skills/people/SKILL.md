@@ -110,3 +110,9 @@ A **Stub Person** is a Person with no email who isn't ignored: someone mentioned
 6. When any stub was renamed, merged or ignored, run `ostraka snapshot "people: fill <N> stubs"` once, `<N>` being how many.
 
 Done when every stub has its answer written as above, `ostraka people list --stubs` lists only the skipped ones, and the one Snapshot is made.
+
+## Backfilling People
+
+The app shows the People directory in its People view, where identities are edited by hand, but it has no access to Slack, Jira or GitLab users, so it never looks anyone up. Its Stub Persons (Mentions picked from "Add Person" in a Todo, Note or Dev log) wait there, marked "Incomplete", with a line saying to run `/people` in Claude Code.
+
+When the user runs `/people` with no other request, or asks to backfill or fill in the People directory, run step 5 for every Stub Person. It reads only `ostraka people list --stubs --json`, then Slack (by name and aliases) and Jira (by name) for candidates, and GitLab and Jira by the confirmed email; it writes only through `ostraka people rename|merge|refresh|ignore`, which the People view picks up live.

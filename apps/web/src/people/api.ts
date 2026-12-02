@@ -1,13 +1,18 @@
 // The People directory over the server API (`/api/people`). `people.json` changing elsewhere (the CLI, an agent)
-// arrives as a live update of kind `people`, which refetches it.
-import type { NewPerson, Person } from '@ostraka/core/person-schema'
+// arrives as a live update of kind `people`, which refetches it. The Mention counts (`['people', 'mentions']`) are
+// refetched by a change to any content.
+import type { NewPerson, Person, PersonEdit } from '@ostraka/core/person-schema'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo } from 'react'
-import { post, request } from '@/lib/api'
+import { patch, post, remove, request } from '@/lib/api'
 
-export type { Person }
+export type { Person, PersonEdit }
+
+/** How many Mentions a content file holds, as a rename or merge answers. */
+export type MentionUse = { file: string; count: number }
 
 const PEOPLE = ['people'] as const
+const MENTIONS = ['people', 'mentions'] as const
 
 /** Every Person, by id. */
 export function usePeople() {
@@ -43,3 +48,62 @@ export function useAddPerson() {
     onSettled: () => queryClient.invalidateQueries({ queryKey: PEOPLE }),
   })
 }
+
+/** How many times each id is mentioned in Todos, Notes and Dev logs. */
+export function useMentionCounts() {
+  return useQuery({ queryKey: MENTIONS, queryFn: () => request<Record<string, number>>('/mentions') })
+}
+
+const path = (id: string) => `/people/${encodeURIComponent(id)}`
+
+/** Edits a Person in place (null clears an identity), shown at once and rolled back if the server refuses it. */
+export function useEditPerson() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, edit }: { id: string; edit: PersonEdit }) => patch<Person>(path(id), edit),
+    onMutate: async ({ id, edit }) => {
+      await queryClient.cancelQueries({ queryKey: PEOPLE, exact: true })
+      const before = queryClient.getQueryData<Person[]>(PEOPLE)
+      queryClient.setQueryData<Person[]>(PEOPLE, (people) => people?.map((person) => (person.id === id ? applyEdit(person, edit) : person)))
+      return { before }
+    },
+    onError: (_error, _input, context) => queryClient.setQueryData(PEOPLE, context?.before),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: PEOPLE, exact: true }),
+  })
+}
+
+/** A Person as the edit leaves them, for the optimistic change: core does the same, and validates. */
+function applyEdit(person: Person, { name, aliases, ...identities }: PersonEdit): Person {
+  const edited: Person = { ...person, ...(name !== undefined && { name }), ...(aliases !== undefined && { aliases }) }
+  for (const [key, value] of Object.entries(identities) as [keyof typeof identities, string | null | undefined][]) {
+    if (value === null) delete edited[key]
+    else if (value !== undefined) edited[key] = value
+  }
+  return edited
+}
+
+/** Ignores a Person (`ignored` true) or takes them off the ignore list. */
+export function useIgnorePerson() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, ignored }: { id: string; ignored: boolean }) =>
+      ignored ? post<Person>(`${path(id)}/ignore`) : remove<Person>(`${path(id)}/ignore`),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: PEOPLE }),
+  })
+}
+
+/** A rename or merge rewrites Mentions in Todos, Notes and Dev logs, so every content query refetches once it settles. */
+function usePersonChange<T>(mutationFn: (input: T) => Promise<MentionUse[]>) {
+  const queryClient = useQueryClient()
+  return useMutation({ mutationFn, onSettled: () => queryClient.invalidateQueries() })
+}
+
+/** Gives a Person a new id (and name), rewriting their Mentions. */
+export const useRenamePerson = () =>
+  usePersonChange(({ id, to, name }: { id: string; to: string; name?: string }) =>
+    post<MentionUse[]>(`${path(id)}/rename`, { id: to, ...(name && { name }) }),
+  )
+
+/** Merges a Person into another, rewriting their Mentions. */
+export const useMergePerson = () =>
+  usePersonChange(({ id, into }: { id: string; into: string }) => post<MentionUse[]>(`${path(id)}/merge`, { into }))

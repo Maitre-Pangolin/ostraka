@@ -20,6 +20,7 @@ function cache() {
   shown(['notes', 'one', 'b'], { id: 'b', version: 'v7', body: 'other' })
   shown(['notes', 'list', 'all'], [{ id: 'a' }, { id: 'b' }])
   shown(['tags'], [])
+  shown(['people', 'mentions'], {})
   shown(['todos', 'open'], [])
   return { queryClient, fetched }
 }
@@ -31,7 +32,7 @@ describe('applyChange', () => {
     const { queryClient, fetched } = cache()
     queryClient.setQueryData(['notes', 'one', 'a'], { id: 'a', version: 'v2', body: 'mine, edited' })
     await applyChange(queryClient, { kind: 'notes', id: 'a', version: 'v2' })
-    expect(fetched.toSorted()).toEqual(['notes list all', 'notes one b', 'tags'])
+    expect(fetched.toSorted()).toEqual(['notes list all', 'notes one b', 'people mentions', 'tags'])
   })
 
   it('refetches an item at another version: a change made elsewhere', async () => {
