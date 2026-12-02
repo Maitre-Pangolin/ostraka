@@ -1,21 +1,24 @@
 // The Sketch format: `sketches/<id>.md`, a YAML header (title, Tags) then a Markdown body holding one Mermaid block.
 // Imports only zod, so the web app can share these types.
 import { z } from 'zod'
+import { TagListSchema } from './tag-name.ts'
 
-/** Flat, lowercase and hyphenated, as on Todos and Notes. */
-const tag = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Tags are lowercase and hyphenated')
 const title = z.string().trim().min(1, 'A Sketch needs a title')
 
 /** A Sketch's header: a title, and Tags as `tags: [...]`. Other keys are kept as they are. */
-export const SketchHeaderSchema = z.looseObject({ title, tags: z.array(tag).default([]) })
+export const SketchHeaderSchema = z.looseObject({ title, tags: TagListSchema.default([]) })
 export type SketchHeader = z.infer<typeof SketchHeaderSchema>
 
 /** What starting a Sketch takes: its title and Tags. */
-export const NewSketchSchema = z.strictObject({ title, tags: z.array(tag).optional() })
+export const NewSketchSchema = z.strictObject({ title, tags: TagListSchema.optional() })
 export type NewSketch = z.infer<typeof NewSketchSchema>
 
 /** A change to a Sketch: its Mermaid text, title, Tags, or any of them. */
-export const SketchChangeSchema = z.strictObject({ mermaid: z.string().optional(), title: title.optional(), tags: z.array(tag).optional() })
+export const SketchChangeSchema = z.strictObject({
+  mermaid: z.string().optional(),
+  title: title.optional(),
+  tags: TagListSchema.optional(),
+})
 export type SketchChange = z.infer<typeof SketchChangeSchema>
 
 /** A Sketch as read: `version` is a hash of the whole file, `modifiedAt` its last change on disk. */

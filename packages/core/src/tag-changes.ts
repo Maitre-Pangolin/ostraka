@@ -8,6 +8,7 @@ import { markdownFiles, MarkdownFileNotFoundError, type MarkdownKind } from './m
 import { listNotes } from './notes.ts'
 import { listSketches } from './sketches.ts'
 import { defaultTagColor, TAGGED_KINDS, type TagColor, type TagCounts, type TaggedKind, type TagUsage } from './tag-color.ts'
+import { sortTags } from './tag-name.ts'
 import { changeTagSettings, readTagsFile } from './tags.ts'
 import { normalizeTag } from './todo-tokens.ts'
 import { allTodoItems, retagTodos } from './todos.ts'
@@ -72,7 +73,7 @@ const MARKDOWN = {
  * the first one's place. Says how many items of each kind changed.
  */
 async function rewriteTag(from: string, to: string | undefined, options: ContentOptions): Promise<TagCounts> {
-  const retag = (tags: string[]) => [...new Set(tags.flatMap((tag) => (tag === from ? (to === undefined ? [] : [to]) : [tag])))]
+  const retag = (tags: string[]) => sortTags([...new Set(tags.flatMap((tag) => (tag === from ? (to === undefined ? [] : [to]) : [tag])))])
   const items = await taggedItems(options)
   const changed = noCounts()
   changed.todos = await retagTodos(retag, options)

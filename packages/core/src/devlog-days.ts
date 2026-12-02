@@ -268,6 +268,13 @@ export function devlogRangePresets(today: string): DevlogRange[] {
  */
 export type DevlogsView = { log?: string; from?: string; to?: string; q?: string } & DevlogFilter
 
+/**
+ * The date range a Dev logs view shows: the one chosen, or else this year, as the list opens by default. The default
+ * stays out of the URL: `parseDevlogsView` never adds it.
+ */
+export const devlogViewRange = (view: DevlogsView, today: string) =>
+  view.from && view.to ? { from: view.from, to: view.to } : yearRange(today.slice(0, 4))
+
 const isDay = (value: unknown): value is string =>
   typeof value === 'string' && DAY.test(value) && toDate(value).toISOString().startsWith(value)
 

@@ -6,6 +6,7 @@ import {
   devlogList,
   devlogRangeList,
   devlogRangePresets,
+  devlogViewRange,
   devlogYears,
   groupDevlogDays,
   isoWeek,
@@ -243,6 +244,13 @@ describe('devlogRangePresets', () => {
       { label: 'This year', from: '2026-01-01', to: '2026-12-31' },
       { label: 'Last year', from: '2025-01-01', to: '2025-12-31' },
     ])
+  })
+})
+
+describe('devlogViewRange', () => {
+  it('is the dates chosen, or else this year', () => {
+    expect(devlogViewRange({ from: '2026-10-01', to: '2026-10-31' }, TODAY)).toEqual({ from: '2026-10-01', to: '2026-10-31' })
+    expect(devlogViewRange({ tag: ['billing'] }, TODAY)).toEqual({ from: '2026-01-01', to: '2026-12-31' })
   })
 })
 

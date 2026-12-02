@@ -76,12 +76,12 @@ describe('Note routes', () => {
     await writeNote('plan', '---\ntags: [work]  # mine\n---\n\nOld\n')
     const loaded = await json(get('/api/notes/plan'))
     const saved = await json(send('PATCH', '/api/notes/plan', { body: '* New', tags: ['work', 'idea'] }, loaded.version))
-    expect(await readFile(noteFile('plan'), 'utf8')).toBe('---\ntags: [work, idea]  # mine\n---\n\n- New\n')
-    expect(saved).toMatchObject({ body: '- New\n', tags: ['work', 'idea'] })
+    expect(await readFile(noteFile('plan'), 'utf8')).toBe('---\ntags: [idea, work]  # mine\n---\n\n- New\n')
+    expect(saved).toMatchObject({ body: '- New\n', tags: ['idea', 'work'] })
 
     const stale = await send('PATCH', '/api/notes/plan', { body: 'From the old copy' }, loaded.version)
     expect(stale.status).toBe(412)
-    expect(await readFile(noteFile('plan'), 'utf8')).toBe('---\ntags: [work, idea]  # mine\n---\n\n- New\n')
+    expect(await readFile(noteFile('plan'), 'utf8')).toBe('---\ntags: [idea, work]  # mine\n---\n\n- New\n')
   })
 
   it('refuses a change to a broken Note (409) and an invalid change (400)', async () => {

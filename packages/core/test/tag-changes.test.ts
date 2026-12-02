@@ -93,9 +93,9 @@ describe('renameTag', () => {
     await writeContent()
     const changed = await renameTag('infra', 'platform', options)
     expect(changed).toEqual({ todos: 3, notes: 1, devlogs: 2, sketches: 1 })
-    expect(await todoTags()).toEqual({ aaaaa: ['platform', 'api'], bbbbb: ['platform'], ccccc: ['api', 'platform'], ddddd: ['api'] })
+    expect(await todoTags()).toEqual({ aaaaa: ['api', 'platform'], bbbbb: ['platform'], ccccc: ['api', 'platform'], ddddd: ['api'] })
     // Only the tags line changes; comments, other fields and the body stay byte-for-byte.
-    expect(await read('notes/plan.md')).toBe('---\ntitle: Plan  # mine\ntags: [platform, idea]\n---\n\n# Plan\n')
+    expect(await read('notes/plan.md')).toBe('---\ntitle: Plan  # mine\ntags: [idea, platform]\n---\n\n# Plan\n')
     expect(await read('devlogs/2026-10-29.md')).toBe(
       '---\ndate: 2026-10-29\ntags: [platform]\nsources: [gitlab]\n---\n\n## Done\n\n- One\n',
     )

@@ -9,6 +9,7 @@ import {
   devlogRangeList,
   devlogRangePresets,
   devlogSectionProblems,
+  devlogViewRange,
   devlogYears,
   filterDevlogDays,
   isWeekId,
@@ -91,8 +92,12 @@ export function DevlogsView() {
   const navigate = useNavigate({ from: '/devlogs' })
   // The search box's text stays while days and ranges are opened, until it is changed itself.
   const setView = (next: ViewState) => void navigate({ search: 'q' in next ? next : { ...next, q: view.q }, replace: true })
-  const range = rangeOf(view)
-  const open = view.log !== undefined || range !== undefined
+  const today = useToday()
+  // The dates chosen, in the URL; with none, the stack and its filter show this year.
+  const chosen = rangeOf(view)
+  const range = devlogViewRange(view, today)
+  const filtered = Boolean(view.tag?.length || view.person?.length)
+  const open = view.log !== undefined || chosen !== undefined || filtered
   // Opening a day, summary or Week keeps the range and its filter.
   const openLog = (log: string) => setView({ ...view, log })
   // A new range keeps the filter, and shows its days stacked.
@@ -107,7 +112,7 @@ export function DevlogsView() {
   // Clearing the range clears its filter too, and keeps what is open.
   const clearRange = () => setView(view.log ? { log: view.log } : {})
   // Below @3xl one side shows: back from a day goes to the range it was opened in, from the range to the whole list.
-  const back = view.log && range ? { label: 'Back to these dates', to: withoutLog(view) } : { label: 'All Dev logs', to: {} }
+  const back = view.log && (chosen || filtered) ? { label: 'Back to these dates', to: withoutLog(view) } : { label: 'All Dev logs', to: {} }
   return (
     <div className="flex h-full min-h-0">
       <section
@@ -133,10 +138,8 @@ export function DevlogsView() {
           <WeekView key={view.log} id={view.log} find={view.q} onOpen={openLog} />
         ) : view.log ? (
           <DevlogDetail key={view.log} id={view.log} find={view.q} />
-        ) : range ? (
-          <RangeView view={{ ...view, ...range }} onView={setView} onOpen={openLog} />
         ) : (
-          <EmptyState>Pick a day or a Week on the left, or choose dates.</EmptyState>
+          <RangeView view={view} range={range} onView={setView} onOpen={openLog} />
         )}
       </section>
     </div>
@@ -161,7 +164,10 @@ function DevlogsList({
 }) {
   const logs = useDevlogs()
   const today = useToday()
-  const range = rangeOf(view)
+  const chosen = rangeOf(view)
+  const filtered = Boolean(view.tag?.length || view.person?.length)
+  // Dates chosen narrow the list, and so do Tags or People, over this year when no dates are chosen.
+  const range = chosen ?? (filtered ? devlogViewRange(view, today) : undefined)
   // The range's days with their bodies, as stacked: a Person is looked for in the text. Shared with the stack's query.
   const rangeDays = useDevlogDays(range)
   const slow = useAfter(300, logs.isPending || (range !== undefined && rangeDays.isPending))
@@ -177,9 +183,8 @@ function DevlogsList({
       ? searchDevlogList(all, search.found)
       : all
   const years = devlogYears(months)
-  const filtered = Boolean(view.tag?.length || view.person?.length)
   // A range or a search opens every group it shows, without touching what is saved.
-  const scope = range || search.found ? JSON.stringify([view.from, view.to, search.found && view.q]) : undefined
+  const scope = range || search.found ? JSON.stringify([range?.from, range?.to, search.found && view.q]) : undefined
   const groups = useDevlogGroups(today, scope)
   // What is open shows in the list: its year, month and Week open when it is opened from elsewhere (a link, ⌘K), and
   // again when a range or search starts or ends.
@@ -194,7 +199,7 @@ function DevlogsList({
   return (
     <>
       <div className="bg-background sticky top-0 z-10 flex h-10 shrink-0 items-center gap-1.5 border-b px-2">
-        <RangePicker range={range} today={today} onRange={onRange} onClear={onClearRange} />
+        <RangePicker range={chosen} today={today} onRange={onRange} onClear={onClearRange} />
       </div>
       <div className="border-b px-2 py-1.5">
         <SectionSearch value={view.q} onChange={(q) => onView({ ...view, q })} label="Search Dev logs" />
@@ -223,7 +228,7 @@ function DevlogsList({
               open={groups.isOpen(year)}
               onToggle={() => groups.toggle(year)}
               counts={devlogCounts(daysOfMonths(yearMonths))}
-              current={sameRange(range, yearRange(year))}
+              current={sameRange(chosen, yearRange(year))}
               onRange={() => onRange(yearRange(year))}
               inside={{ ids: yearMonths.map(({ month }) => month), what: 'months' }}
               groups={groups}
@@ -238,7 +243,7 @@ function DevlogsList({
                     open={groups.isOpen(month.month)}
                     onToggle={() => groups.toggle(month.month)}
                     counts={devlogCounts(daysOfMonths([month]))}
-                    current={sameRange(range, monthRange(month.month))}
+                    current={sameRange(chosen, monthRange(month.month))}
                     onRange={() => onRange(monthRange(month.month))}
                     inside={{ ids: month.weeks.map(({ id }) => id), what: 'Weeks' }}
                     groups={groups}
@@ -892,31 +897,35 @@ function SectionWarning({ problems }: { problems: string[] }) {
   )
 }
 
-/** A date range stacked by day, newest first, with gaps and off days, narrowed by Tags and People. */
+/**
+ * A date range stacked by day, newest first, with gaps and off days, narrowed by Tags and People: the dates chosen,
+ * or this year when none are (`range`).
+ */
 function RangeView({
   view,
+  range,
   onView,
   onOpen,
 }: {
-  view: ViewState & Range
+  view: ViewState
+  range: Range
   onView: (view: ViewState) => void
   onOpen: (day: string) => void
 }) {
-  const query = useDevlogDays({ from: view.from, to: view.to })
+  const query = useDevlogDays(range)
   const today = useToday()
   const todoLink = useTodoLink()
   const slow = useAfter(300, query.isPending)
   const search = useSectionSearch('devlog', view.q)
   const stack = useFindHighlight(view.q)
-  const days = query.data ? devlogDays(view, query.data, today) : []
+  const days = query.data ? devlogDays(range, query.data, today) : []
   const shown = filterDevlogDays(days, view, search.found)
   const tagOptions = [
     ...new Set([...days.flatMap(({ log }) => (log && !isBrokenDevlog(log) ? log.tags : [])), ...(view.tag ?? [])]),
   ].toSorted()
   const setFilter = (next: Pick<ViewState, 'tag' | 'match' | 'person'>) =>
     onView({
-      from: view.from,
-      to: view.to,
+      ...(view.from && view.to && { from: view.from, to: view.to }),
       q: view.q,
       ...(next.tag?.length && { tag: next.tag }),
       ...(next.match && { match: next.match }),
@@ -926,7 +935,7 @@ function RangeView({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex min-h-10 shrink-0 flex-wrap items-center gap-1.5 border-b px-3 py-1">
-        <h2 className="truncate text-sm font-medium">{rangeLabel(view.from, view.to)}</h2>
+        <h2 className="truncate text-sm font-medium">{rangeLabel(range.from, range.to)}</h2>
         <span className="flex-1" />
         <PeoplePicker chosen={view.person ?? []} onToggle={(id) => setFilter({ ...view, person: toggled(view.person, id) })} />
         <FilterPicker
@@ -966,7 +975,7 @@ function RangeView({
               : 'Nothing on these days. Choose other dates.'}
           </EmptyState>
         )}
-        <DayStack key={`${view.from} ${view.to}`} days={shown} today={today} todoLink={todoLink} onOpen={onOpen} />
+        <DayStack key={`${range.from} ${range.to}`} days={shown} today={today} todoLink={todoLink} onOpen={onOpen} />
       </div>
     </div>
   )

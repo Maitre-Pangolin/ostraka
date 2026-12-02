@@ -427,10 +427,19 @@ function FinishedTodos({ filter, found, target }: ListProps) {
   // A finished Todo opened at a search match opens Done & Dropped and shows itself opened, once.
   const holder = holderOf(todos, target)
   const [expandedFor, setExpandedFor] = useState<string>()
+  // Finished rows expanded to show their description and Sub-todos.
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
   if (holder && expandedFor !== target) {
     setExpandedFor(target)
     setExpanded(true)
+    setOpen((ids) => new Set(ids).add(holder.id))
   }
+  const toggle = (id: string) =>
+    setOpen((ids) => {
+      const next = new Set(ids)
+      if (!next.delete(id)) next.add(id)
+      return next
+    })
   useScrollToTodo(holder && expanded ? target : undefined)
 
   if (error) return <p className="text-destructive px-1 text-sm break-words">Couldn’t load Done & Dropped: {error.message}</p>
@@ -460,11 +469,18 @@ function FinishedTodos({ filter, found, target }: ListProps) {
           )}
           <ul className="flex flex-col">
             {shown.map(({ todo, dimmed, subTodos }) => {
-              const opened = todo.id === holder?.id
+              const opened = open.has(todo.id) && isExpandable(todo)
               return (
-                <FinishedRow key={todo.id} todo={todo} dimmed={dimmed} open={opened} onReopen={() => reopen.mutate(todo)}>
-                  {/* Opened at a match: its Sub-todos show too, where the match may be. */}
-                  {(filtering || opened) && <SubTodoLines subTodos={filtering ? subTodos : todo.subTodos} today={today} />}
+                <FinishedRow
+                  key={todo.id}
+                  todo={todo}
+                  dimmed={dimmed}
+                  open={opened}
+                  onToggle={() => toggle(todo.id)}
+                  onReopen={() => reopen.mutate(todo)}
+                >
+                  {/* Expanded, all its Sub-todos show; filtered, the ones that match. */}
+                  {(filtering || opened) && <SubTodoLines subTodos={opened ? (todo.subTodos ?? []) : subTodos} today={today} />}
                 </FinishedRow>
               )
             })}
@@ -481,20 +497,36 @@ function FinishedRow({
   todo,
   dimmed,
   open,
+  onToggle,
   onReopen,
   children,
 }: {
   todo: Todo
   dimmed: boolean
-  /** Opened at a search match: its description shows under it. */
-  open?: boolean
+  /** Expanded: its description shows under it. */
+  open: boolean
+  onToggle: () => void
   onReopen: () => void
   children?: ReactNode
 }) {
   const dropped = todo.status === 'dropped'
   return (
     <li data-todo={todo.id} className="flex flex-col">
-      <div className={cn('hover:bg-muted/70 flex min-h-8 items-center gap-2 rounded-md px-1.5', dimmed && DIMMED)}>
+      <div className={cn('hover:bg-muted/70 flex min-h-8 items-center gap-1.5 rounded-md px-1', dimmed && DIMMED)}>
+        {isExpandable(todo) ? (
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-expanded={open}
+            aria-label={`${open ? 'Collapse' : 'Expand'} “${todo.title}”`}
+            className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 grid size-5 shrink-0 place-items-center rounded outline-none focus-visible:ring-3"
+          >
+            <ChevronRight aria-hidden className={cn('size-3.5 transition-transform', open && 'rotate-90')} />
+          </button>
+        ) : (
+          // Keeps the checkbox lined up with the rows that expand.
+          <span aria-hidden className="size-5 shrink-0" />
+        )}
         {dropped ? (
           <button
             type="button"
@@ -522,7 +554,7 @@ function FinishedRow({
         )}
       </div>
       {open && todo.description && (
-        <p className="text-muted-foreground mb-1 ml-8 text-sm break-words whitespace-pre-wrap">
+        <p className="text-muted-foreground mb-1 ml-11 pr-2 text-sm break-words whitespace-pre-wrap">
           <ReferenceText text={todo.description} />
         </p>
       )}
