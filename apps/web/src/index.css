@@ -49,12 +49,9 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-/* Density is this one knob: every spacing utility derives from --spacing. Compact is the default. */
+/* Spacing is compact: every spacing utility derives from --spacing. */
 :root {
   --spacing: 0.21rem;
-}
-:root[data-density='comfy'] {
-  --spacing: 0.25rem;
 }
 
 /* Clay palette: warm paper and terracotta (ostraka are pottery shards). */

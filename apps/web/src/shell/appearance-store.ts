@@ -1,20 +1,16 @@
-// Theme (light/dark) and density (compact/comfy), defaulting to light + compact.
-// Kept in browser storage per viewer and applied to <html> as `.dark` and `data-density`.
+// Theme (light/dark), defaulting to light. Kept in browser storage per viewer and applied to <html> as `.dark`.
+// Spacing is compact only; a density left in storage by older builds is ignored and dropped on the next save.
 
 export type Theme = 'light' | 'dark'
-export type Density = 'compact' | 'comfy'
-export type Appearance = { theme: Theme; density: Density }
+export type Appearance = { theme: Theme }
 
 const KEY = 'ostraka.appearance'
-const DEFAULTS: Appearance = { theme: 'light', density: 'compact' }
+const DEFAULTS: Appearance = { theme: 'light' }
 
 export function loadAppearance(): Appearance {
   try {
     const stored = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Appearance>
-    return {
-      theme: stored.theme === 'dark' ? 'dark' : DEFAULTS.theme,
-      density: stored.density === 'comfy' ? 'comfy' : DEFAULTS.density,
-    }
+    return { theme: stored.theme === 'dark' ? 'dark' : DEFAULTS.theme }
   } catch {
     return DEFAULTS
   }
@@ -28,7 +24,6 @@ export function saveAppearance(appearance: Appearance) {
   }
 }
 
-export function applyAppearance({ theme, density }: Appearance) {
+export function applyAppearance({ theme }: Appearance) {
   document.documentElement.classList.toggle('dark', theme === 'dark')
-  document.documentElement.dataset.density = density
 }

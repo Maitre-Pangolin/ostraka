@@ -28,16 +28,15 @@ Rules every screen follows (decided in #26). They are rules, not a component cat
 
 ## Density
 
-- Density is one knob: Tailwind's `--spacing`, 0.21rem compact (default) and 0.25rem comfy, set from `data-density` on `<html>` in `src/index.css`.
-- Space with ordinary spacing utilities (`p-3`, `gap-1.5`, `h-9`, `size-4`). They all scale with `--spacing`, so components stay density-agnostic: no density branches, no pixel spacing.
-- Font sizes stay the same in both densities.
+- Spacing is compact only: Tailwind's `--spacing` is 0.21rem, set on `:root` in `src/index.css`. There is no density choice.
+- Space with ordinary spacing utilities (`p-3`, `gap-1.5`, `h-9`, `size-4`). They all derive from `--spacing`: no pixel spacing.
 
 ## Colour and theme
 
 - Use semantic colour tokens only: `bg-background`, `text-foreground`, `bg-muted`, `text-muted-foreground`, `bg-primary`, `border`, `ring`, `destructive`, and the app tokens `today`, `warning`, `success` (a passed pipeline), `prio-*`, `tag-1`…`tag-8`. Raw Tailwind palette colours and hex values stay out of components.
 - Tokens live in `src/index.css`: values under `:root` (light) and `.dark`, exposed to Tailwind in `@theme inline`. A new token gets a light value, a dark value and a `@theme inline` line.
 - Priority shows on the round checkbox (and the dots of `SubTodoLines`): a 2px ring in its `prio-*` colour with a light tint inside (`PRIORITY_RING` in `src/todos/priority.ts`); no priority keeps the plain 1px `input` ring. The `prio-*` tokens keep at least 3:1 contrast against `background` in both themes, for the ring and the flag.
-- Light/dark is the `.dark` class on `<html>`, defaulting to light. Theme and density are per-browser choices handled by `src/shell/appearance.tsx`.
+- Light/dark is the `.dark` class on `<html>`, defaulting to light. Theme is a per-browser choice handled by `src/shell/appearance.tsx`.
 
 ## Editing
 
@@ -168,4 +167,4 @@ Rules every screen follows (decided in #26). They are rules, not a component cat
 
 ## Done check
 
-Before calling a screen done, check every changed screen in the browser preview at about 700px wide in all four combinations: light, dark, compact and comfy. Also check 600px for sideways scrolling.
+Before calling a screen done, check every changed screen in the browser preview at about 700px wide in light and dark. Also check 600px for sideways scrolling.

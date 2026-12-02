@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { applyAppearance, loadAppearance, saveAppearance, type Appearance, type Density, type Theme } from './appearance-store'
+import { applyAppearance, loadAppearance, saveAppearance, type Appearance, type Theme } from './appearance-store'
 
-type AppearanceContext = Appearance & { setTheme: (theme: Theme) => void; setDensity: (density: Density) => void }
+type AppearanceContext = Appearance & { setTheme: (theme: Theme) => void }
 
 const Context = createContext<AppearanceContext | null>(null)
 
@@ -16,7 +16,6 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
   const value: AppearanceContext = {
     ...appearance,
     setTheme: (theme) => setAppearance((a) => ({ ...a, theme })),
-    setDensity: (density) => setAppearance((a) => ({ ...a, density })),
   }
   return <Context value={value}>{children}</Context>
 }
