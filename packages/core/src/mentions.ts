@@ -111,11 +111,19 @@ type Identities = { email?: string; slackId?: string; gitlabUsername?: string; j
 
 const trimSlashes = (url: string) => url.replace(/\/+$/, '')
 
-/** The links a Person's identities open, profiles under `gitlab.base_url` and `jira.site`; none for what is unknown. */
-export function personLinks(person: Identities, sites: { gitlab?: string; jira?: string }): PersonLinks {
+/** Where links lead: `gitlab.base_url`, `jira.site` and `slack.team_id` from config.yml. */
+export type LinkSites = { gitlab?: string; jira?: string; slackTeam?: string }
+
+/**
+ * The links a Person's identities open, profiles under the configured sites; none for what is unknown. With the Slack
+ * workspace's id, the Slack DM opens straight in the desktop app (`slack://`); without it, through Slack's web redirect.
+ */
+export function personLinks(person: Identities, sites: LinkSites): PersonLinks {
   const links: PersonLinks = {}
-  // Slack's redirect opens the DM with a user id in the Slack app, without knowing the workspace's id.
-  if (person.slackId) links.slack = `https://slack.com/app_redirect?channel=${encodeURIComponent(person.slackId)}`
+  if (person.slackId)
+    links.slack = sites.slackTeam
+      ? `slack://user?team=${encodeURIComponent(sites.slackTeam)}&id=${encodeURIComponent(person.slackId)}`
+      : `https://slack.com/app_redirect?channel=${encodeURIComponent(person.slackId)}`
   if (person.email) links.email = `mailto:${person.email}`
   if (person.gitlabUsername && sites.gitlab) links.gitlab = `${trimSlashes(sites.gitlab)}/${encodeURIComponent(person.gitlabUsername)}`
   if (person.jiraAccountId && sites.jira) links.jira = `${trimSlashes(sites.jira)}/jira/people/${encodeURIComponent(person.jiraAccountId)}`

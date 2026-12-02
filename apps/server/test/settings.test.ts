@@ -36,6 +36,8 @@ jira:
   cloud_id: 0b6e4f0a-3c1d-4e7b-9a8f-2d5c6b7a8e9f
   board_id: 42
   my_tickets_jql: assignee = currentUser()
+slack:
+  team_id: T01XYZ9AB
 `)
     const res = await getSettings()
     expect(res.status).toBe(200)
@@ -49,6 +51,7 @@ jira:
         board_id: 42,
         my_tickets_jql: 'assignee = currentUser()',
       },
+      slack: { team_id: 'T01XYZ9AB' },
     })
   })
 
@@ -57,6 +60,7 @@ jira:
       content: { path: join(home, 'ostraka-content'), source: 'default' },
       gitlab: {},
       jira: {},
+      slack: {},
     })
   })
 

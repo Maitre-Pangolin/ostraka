@@ -1,4 +1,4 @@
-// The Settings view's data: where config.yml and the content folder are, the GitLab and Jira config, and which
+// The Settings view's data: where config.yml and the content folder are, the GitLab, Jira and Slack config, and which
 // Keychain items were found (never their values).
 import { configPath, loadConfig, locateContentRoot, type ContentRootOptions } from '@ostraka/core'
 import { Hono } from 'hono'
@@ -16,6 +16,7 @@ export function settingsRoutes(content: ContentRootOptions, credentials: Credent
         content: await locateContentRoot(content),
         gitlab: config.gitlab ?? {},
         jira: config.jira ?? {},
+        slack: config.slack ?? {},
         keychain: (Object.entries(KEYCHAIN_ITEMS) as [CredentialName, string][]).map(([name, item]) => ({
           name,
           item,

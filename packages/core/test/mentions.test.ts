@@ -126,8 +126,12 @@ describe('personLinks', () => {
     })
   })
 
+  it('opens the Slack DM in the desktop app when the workspace id is configured', () => {
+    expect(personLinks({ slackId: 'U02ABC' }, { slackTeam: 'T01XYZ' })).toEqual({ slack: 'slack://user?team=T01XYZ&id=U02ABC' })
+  })
+
   it('leaves out what is unknown or has no configured site', () => {
-    expect(personLinks({ gitlabUsername: 'ivant', jiraAccountId: '1' }, {})).toEqual({})
+    expect(personLinks({ gitlabUsername: 'ivant', jiraAccountId: '1' }, { slackTeam: 'T01XYZ' })).toEqual({})
   })
 })
 

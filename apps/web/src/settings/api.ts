@@ -9,6 +9,7 @@ export type Settings = {
   content: { path: string; source: 'env' | 'config' | 'default' }
   gitlab: NonNullable<Config['gitlab']>
   jira: NonNullable<Config['jira']>
+  slack: NonNullable<Config['slack']>
   keychain: { name: 'gitlab' | 'jira'; item: string; found: boolean }[]
 }
 

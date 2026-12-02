@@ -176,6 +176,8 @@ jira:
   email: you@acme.com # your Atlassian account; the API token signs in with it
   board_id: 42 # its active sprint is shown
   my_tickets_jql: assignee = currentUser() AND statusCategory != Done
+slack:
+  team_id: T0123ABCD # the T… in app.slack.com/client/T…/; contact cards then open Slack DMs in the desktop app
 ```
 
 ## Credentials
