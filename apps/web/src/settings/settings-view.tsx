@@ -52,6 +52,9 @@ export function SettingsView() {
             <Row label="Board">{data.jira.board_id}</Row>
             <Row label="My tickets JQL">{data.jira.my_tickets_jql}</Row>
           </Section>
+          <Section title="Slack">
+            <Row label="Team ID">{data.slack.team_id}</Row>
+          </Section>
           <Section title="Keychain">
             {data.keychain.map(({ name, item, found }) => (
               <Row key={name} label={TOKEN_LABEL[name]} hint={item} plain>

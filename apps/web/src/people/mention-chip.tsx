@@ -1,8 +1,9 @@
 // A Mention shown as the Person's current display name. Hovering (or focusing and clicking) opens their contact
-// card: a Slack DM first, then email, GitLab and Jira profile links, each value with a copy button. A Stub Person's
-// Mention is underlined with dots and their card says "Incomplete"; a new Person picked from "Add Person" and not saved
-// yet is marked new. A Mention of an id not in the People directory stays plain text, with an offer to add that
-// Person. The same chip shows in lists and, as an atom, inside the chip editor.
+// card: a Slack DM first (in the desktop app once `slack.team_id` is configured), then email, GitLab and Jira profile
+// links, each value with a copy button. A Stub Person's Mention is underlined with dots and their card says
+// "Incomplete"; a new Person picked from "Add Person" and not saved yet is marked new. A Mention of an id not in the
+// People directory stays plain text, with an offer to add that Person. The same chip shows in lists and, as an atom,
+// inside the chip editor.
 import {
   mentionToken,
   personLinks,
@@ -19,6 +20,7 @@ import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
 import { useReferenceSites } from '@/references/api'
+import { useSettings } from '@/settings/api'
 import { useAddPerson, usePeopleIndex, type Person } from './api'
 import { useNewPeople, type NewPerson } from './new-people'
 
@@ -124,7 +126,8 @@ const initials = (name: string) =>
 
 /** How to reach a Person: Slack DM first, then email, GitLab and Jira, each value copyable. */
 export function ContactCard({ person }: { person: Person }) {
-  const links: PersonLinks = personLinks(person, useReferenceSites())
+  const slackTeam = useSettings().data?.slack.team_id
+  const links: PersonLinks = personLinks(person, { ...useReferenceSites(), slackTeam })
   const slack = person.slackHandle ? `@${person.slackHandle}` : person.slackId
   return (
     <>
@@ -133,7 +136,7 @@ export function ContactCard({ person }: { person: Person }) {
       {(links.slack || links.email) && (
         <div className="flex gap-1.5">
           {links.slack && (
-            <a href={links.slack} target="_blank" rel="noreferrer" className={cn(buttonVariants({ size: 'sm' }), 'flex-1')}>
+            <a href={links.slack} {...newTab(links.slack)} className={cn(buttonVariants({ size: 'sm' }), 'flex-1')}>
               <MessageCircle /> Slack DM
             </a>
           )}
@@ -156,6 +159,9 @@ export function ContactCard({ person }: { person: Person }) {
     </>
   )
 }
+
+/** Web links open in a new tab; an app link (`slack://`, `mailto:`) opens in place, leaving no empty tab behind. */
+const newTab = (href: string) => (/^https?:/.test(href) ? { target: '_blank', rel: 'noreferrer' } : {})
 
 function PersonHeading({ name, id, stub }: { name: string; id: string; stub?: boolean }) {
   return (
@@ -187,12 +193,7 @@ function ContactRow({ icon, label, value, href }: { icon: ReactNode; label: stri
       </dt>
       <dd className="min-w-0 flex-1 truncate">
         {href ? (
-          <a
-            href={href}
-            target="_blank"
-            rel="noreferrer"
-            className={cn('hover:text-primary rounded underline-offset-2 hover:underline', focusRing)}
-          >
+          <a href={href} {...newTab(href)} className={cn('hover:text-primary rounded underline-offset-2 hover:underline', focusRing)}>
             {value}
           </a>
         ) : (

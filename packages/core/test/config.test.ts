@@ -28,6 +28,8 @@ jira:
   email: me@acme.test
   board_id: 42
   my_tickets_jql: assignee = currentUser() AND statusCategory != Done
+slack:
+  team_id: T01XYZ9AB
 `
 
 describe('loadConfig', () => {
@@ -35,7 +37,7 @@ describe('loadConfig', () => {
     expect(await loadConfig({ homeDir: home })).toEqual({})
   })
 
-  it('reads the content folder, GitLab and Jira settings', async () => {
+  it('reads the content folder, GitLab, Jira and Slack settings', async () => {
     await writeConfig(FULL)
     expect(await loadConfig({ homeDir: home })).toEqual({
       contentDir: '~/ostraka-content',
@@ -47,6 +49,7 @@ describe('loadConfig', () => {
         board_id: 42,
         my_tickets_jql: 'assignee = currentUser() AND statusCategory != Done',
       },
+      slack: { team_id: 'T01XYZ9AB' },
     })
   })
 
@@ -61,6 +64,7 @@ describe('loadConfig', () => {
     ['jira.cloud_id', 'jira:\n  cloud_id: nope\n'],
     ['jira.email', 'jira:\n  email: me\n'],
     ['jira.board_id', 'jira:\n  board_id: -3\n'],
+    ['slack.team_id', 'slack:\n  team_id: acme\n'],
   ])('reports an invalid %s with the file and the key', async (key, yaml) => {
     await writeConfig(yaml)
     const [section, field] = key.split('.')

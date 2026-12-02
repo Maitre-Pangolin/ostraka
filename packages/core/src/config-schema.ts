@@ -28,6 +28,15 @@ export const ConfigSchema = z.looseObject({
       my_tickets_jql: z.string().min(1).optional(),
     })
     .optional(),
+  slack: z
+    .object({
+      /** The workspace's id (`T…`, as in app.slack.com/client/T…/): contact links then open the Slack desktop app. */
+      team_id: z
+        .string()
+        .regex(/^T[A-Z0-9]+$/, 'A Slack workspace id: T followed by capitals and digits')
+        .optional(),
+    })
+    .optional(),
 })
 
 export type Config = z.infer<typeof ConfigSchema>
