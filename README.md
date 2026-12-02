@@ -5,7 +5,7 @@
 
 # ostraka
 
-Personal admin base: a small local app for todos, dev logs, ideas, notes and quick sketches, plus a GitLab MR / Jira sprint overview, and a set of agent skills (Claude Code / Cursor) that write daily dev logs from todos, GitLab, Jira, Outlook and Slack activity.
+Personal admin base: a small local app for todos, dev logs, notes and quick sketches, plus a GitLab MR / Jira sprint overview, and a set of agent skills (Claude Code / Cursor) that write daily dev logs from todos, GitLab, Jira, Outlook and Slack activity.
 
 > _Ostraka_: pottery shards used in antiquity for quick notes, sketches and records.
 
@@ -25,7 +25,7 @@ For UI work, run `pnpm ostraka serve` and `pnpm dev` side by side: Vite on http:
 
 The People directory is `people.json`: one Person per colleague, with an id slug, name, aliases, one company email, Slack ID and handle, GitLab username and Jira account ID (and `ignored: true` for someone skills must not offer to add again). Like `todos.json`, it is written only through core, so agents use the CLI: `pnpm ostraka people find <name|id|alias|email|handle>` before looking a colleague up in Slack, Jira, GitLab or M365; `people add "<name>" [--id <id>] [--email …] [--alias …] [--slack-id …] [--slack-handle …] [--gitlab …] [--jira …] [--ignored]`; `people show <id>`; `people refresh <id> [--email …] [--slack-id …] [--slack-handle …] [--gitlab …] [--jira …]` to record identities looked up again by email (the others stay cached); `people list [--stubs]` (`--stubs`: only Stub Persons, those with no email who aren't ignored); `people ignore <id>`; and `people rename <id> <new id> [--name …]` and `people merge <id> <into id>`, which rewrite every Mention in Todos, Notes and Dev logs and print how many each file held (`--dry-run` only counts). Each takes `--json`. A Person is mentioned as `@<person id>` in Todos, Notes and Dev logs: `ostraka todo add "Pair with @ilse-vantongeren on PAY-1432"`. The app shows the Person's current name with a contact card, and an id not in the directory as plain text with an offer to add them. Typing `@` and an id no Person matches offers "Add Person" last: picking it writes a Stub Person (the id and a name guessed from it) when the Todo or Note is saved, and a Stub Person's Mentions show underlined with dots, "Incomplete" in their card.
 
-Notes are `notes/<id>.md`: a YAML header, then a Markdown body. The header is validated on load; a Note whose header is broken still shows in the app's list, with the reason. An Idea is a Note tagged `idea`.
+Notes are `notes/<id>.md`: a YAML header, then a Markdown body. The header is validated on load; a Note whose header is broken still shows in the app's list, with the reason. Its header's `created` says when it was started (the app writes it); a Note deleted in the app is kept in a Snapshot first.
 
 ```markdown
 ---

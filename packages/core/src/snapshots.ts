@@ -83,6 +83,36 @@ export async function fileHistory(path: string, options: ContentRootOptions = {}
   return snapshotsIn(root, ['--', path])
 }
 
+/**
+ * When each file under a folder of the content folder (`notes`) first entered a Snapshot: its path relative to the
+ * content folder → that Snapshot's date. A file added again after a delete keeps its first date. Empty before the
+ * first Snapshot, or without git.
+ */
+export async function firstSnapshotDates(folder: string, options: ContentRootOptions = {}): Promise<Map<string, string>> {
+  const root = await resolveContentRoot(options)
+  const dates = new Map<string, string>()
+  if (!(await hasHead(root))) return dates
+  const log = await runGit(root, [
+    '-c',
+    'core.quotePath=false',
+    'log',
+    '--diff-filter=A',
+    '--no-renames',
+    `--format=${FIELD}%aI`,
+    '--name-only',
+    '--',
+    `${folder}/`,
+  ])
+  if (log.code !== 0) return dates
+  let date: string | undefined
+  // Newest first: the last date seen for a path is its first.
+  for (const line of log.stdout.split('\n')) {
+    if (line.startsWith(FIELD)) date = line.slice(FIELD.length)
+    else if (line && date) dates.set(line, date)
+  }
+  return dates
+}
+
 /** `git log` for the arguments given, read as Snapshots. */
 async function snapshotsIn(root: string, args: string[]): Promise<FileSnapshot[]> {
   const log = await git(root, ['log', `--format=%H${FIELD}%aI${FIELD}%s`, ...args])

@@ -24,10 +24,6 @@ _Avoid_: Label, category, project
 A free-form piece of writing kept for later reference.
 _Avoid_: Memo, doc, page
 
-**Idea**:
-A Note tagged as an idea; not a separate kind of content.
-_Avoid_: Thought, brainstorm
-
 **Dev log**:
 The record of one working day: what was done, worked on, discussed and decided. There is at most one per day.
 _Avoid_: Journal, diary, daily log, worklog

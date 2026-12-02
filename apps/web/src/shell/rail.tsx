@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { BookText, CheckSquare, Lightbulb, Moon, Rows3, Rows4, Settings, Shapes, Sun, Tags, type LucideIcon } from 'lucide-react'
+import { CalendarDays, CheckSquare, Moon, NotebookText, Rows3, Rows4, Settings, Shapes, Sun, Tags, type LucideIcon } from 'lucide-react'
 import type { ReactElement } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useAppearance } from './appearance'
@@ -7,8 +7,8 @@ import { Logo } from './logo'
 
 const SECTIONS = [
   { to: '/todos', icon: CheckSquare, label: 'Todos' },
-  { to: '/notes', icon: Lightbulb, label: 'Notes' },
-  { to: '/devlogs', icon: BookText, label: 'Dev logs' },
+  { to: '/notes', icon: NotebookText, label: 'Notes' },
+  { to: '/devlogs', icon: CalendarDays, label: 'Dev logs' },
   { to: '/sketches', icon: Shapes, label: 'Sketches' },
 ] as const
 

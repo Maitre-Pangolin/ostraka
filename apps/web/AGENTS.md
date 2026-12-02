@@ -43,7 +43,7 @@ Rules every screen follows (decided in #26). They are rules, not a component cat
 
 - Edit inline, where the thing is shown. Pickers (date, priority, Tags, People) open in a Popover anchored to what they change.
 - Forms live inline too; a Dialog is never a form.
-- Single-item done, Drop or delete happens at once, with a 5-second Undo toast: sonner's `toast(what happened, { description: item title, duration: 5000, action: { label: 'Undo', … } })`, as in `src/todos/todos-view.tsx`. The `<Toaster />` lives in the shell. Undo of a delete posts the item back as it was (`useRestoreTodo`).
+- Single-item done, Drop or delete happens at once, with a 5-second Undo toast: sonner's `toast(what happened, { description: item title, duration: 5000, action: { label: 'Undo', … } })`, as in `src/todos/todos-view.tsx`. The `<Toaster />` lives in the shell. Undo of a delete posts the item back as it was (`useRestoreTodo`, `useRestoreNote`). Nothing is archived.
 - Row actions that would clutter the list (Add a Sub-todo, Drop or delete) sit at the row's end, shown on row hover or keyboard focus (`group/row`, `opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100`, `ROW_ACTION` in `src/todos/todos-view.tsx`). Drop or delete opens a Popover (`DropOrDelete`). An optional field in it (the Drop reason) is skippable: ↵ on the empty field still acts. A row without an action keeps its place (a Sub-todo has no Add a Sub-todo), so dates and flags line up.
 - Finished items (Done & Dropped) are kept, in a section collapsed by default below the open ones: a muted disclosure button with a chevron and the count, `aria-expanded`. Finished rows are muted and struck through, show when they finished, reopen from their checkbox or Dropped icon, and expand like open rows (chevron) to show their description and Sub-todos.
 - A confirmation Dialog guards only bulk or hard-to-reverse changes (renaming, merging or deleting a Tag, finishing a parent with open Sub-todos). It says what will happen and how to undo it, has Cancel and one primary action, and no close button (`FinishParentDialog` in `src/todos/todos-view.tsx`).
@@ -84,7 +84,9 @@ Rules every screen follows (decided in #26). They are rules, not a component cat
 - The app's own saves are chained per item, never by version alone (`ownChanges` in `src/lib/api.ts`): a version is a hash of the text, so two items can share one (new, empty Notes) and an item can come back to one it had.
 - Mermaid code blocks render in place (`src/notes/mermaid-preview.ts`), source one toggle away. Milkdown and Mermaid load lazily, with the first open Note and diagram.
 - A list item whose file is broken shows its path and error in `destructive`; opening it shows the error and where to fix it.
-- An Idea is a Note tagged `idea`: the list switches between All Notes and Ideas, and the lightbulb in a Note's header toggles the Tag.
+- The Notes list sorts by last edited (the default) or created (`?sort=created`, an Edited | Created switch over the list), the server's order shown as is. A row shows the order's date first and the other from `@md` up; the Note's header shows both from `@md` up (`NoteDate`, full date and time as the title).
+- A Note is deleted at once from its row action or its header (`Trash2`), with the Undo toast; the server keeps it in a Snapshot first (`delete note: <title>`), and Undo posts its file text back (`useRestoreNote`). Deleting the open Note saves what its editor holds and closes it; the delete waits for the Note's saves (`useDeleteNote`).
+- List items in the editor sit close together, one bullet symbol at every level (`.ostraka-md` list rules in `src/index.css`).
 
 ## Reading Markdown (Dev logs)
 

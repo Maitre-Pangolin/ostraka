@@ -111,21 +111,45 @@ export {
   type MarkdownKind,
 } from './markdown-files.ts'
 export {
-  IDEA_TAG,
   isBrokenNote,
   NewNoteSchema,
+  NOTE_SORTS,
   NoteChangeSchema,
   NoteHeaderSchema,
+  parseNoteSort,
+  RestoreNoteSchema,
   type BrokenNote,
+  type DeletedNote,
   type NewNote,
   type Note,
   type NoteChange,
   type NoteHeader,
   type NoteListing,
+  type NoteSort,
   type NoteSummary,
+  type RestoreNote,
 } from './note-schema.ts'
-export { createNote, formatNotes, listNotes, readNote, updateNote, type NoteChangeOptions, type NoteOptions } from './notes.ts'
-export { ensureContentRepo, fileAtSnapshot, fileHistory, restoreFile, snapshot, SnapshotNotFoundError, type Snapshot } from './snapshots.ts'
+export {
+  createNote,
+  deleteNote,
+  formatNotes,
+  listNotes,
+  readNote,
+  restoreNote,
+  updateNote,
+  type NoteChangeOptions,
+  type NoteOptions,
+} from './notes.ts'
+export {
+  ensureContentRepo,
+  fileAtSnapshot,
+  fileHistory,
+  firstSnapshotDates,
+  restoreFile,
+  snapshot,
+  SnapshotNotFoundError,
+  type Snapshot,
+} from './snapshots.ts'
 export { RestoreFileSchema, type FileSnapshot, type FileVersion, type Restore, type RestoreFile } from './history-schema.ts'
 export { AUTO_SNAPSHOT_MESSAGE, startAutoSnapshots, type AutoSnapshotOptions, type AutoSnapshots } from './auto-snapshots.ts'
 export {

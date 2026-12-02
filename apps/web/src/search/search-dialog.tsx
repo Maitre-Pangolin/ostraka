@@ -4,7 +4,7 @@
 import { pullSearchChips, searchQuery, type SearchDates } from '@ostraka/core/search-input'
 import { useNavigate } from '@tanstack/react-router'
 import { format, parseISO } from 'date-fns'
-import { BookText, CalendarRange, CheckSquare, ChevronDown, Lightbulb, Shapes, UserRound, X, type LucideIcon } from 'lucide-react'
+import { CalendarDays, CalendarRange, CheckSquare, ChevronDown, NotebookText, Shapes, UserRound, X, type LucideIcon } from 'lucide-react'
 import { cn } from 'cn'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { DateRange } from 'react-day-picker'
@@ -23,8 +23,8 @@ type Navigate = ReturnType<typeof useNavigate>
 /** Each kind's label and rail icon, and how to open one of its items at the text searched (`q`). */
 const KINDS: Record<SearchKind, { label: string; icon: LucideIcon; open: (navigate: Navigate, id: string, q?: string) => void }> = {
   todo: { label: 'Todos', icon: CheckSquare, open: (navigate, todo, q) => void navigate({ to: '/todos', search: { todo, q } }) },
-  note: { label: 'Notes', icon: Lightbulb, open: (navigate, note, q) => void navigate({ to: '/notes', search: { note, q } }) },
-  devlog: { label: 'Dev logs', icon: BookText, open: (navigate, log, q) => void navigate({ to: '/devlogs', search: { log, q } }) },
+  note: { label: 'Notes', icon: NotebookText, open: (navigate, note, q) => void navigate({ to: '/notes', search: { note, q } }) },
+  devlog: { label: 'Dev logs', icon: CalendarDays, open: (navigate, log, q) => void navigate({ to: '/devlogs', search: { log, q } }) },
   sketch: { label: 'Sketches', icon: Shapes, open: (navigate, sketch) => void navigate({ to: '/sketches', search: { sketch } }) },
 }
 
