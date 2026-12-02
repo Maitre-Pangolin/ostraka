@@ -12,7 +12,7 @@ import { applyAppearance, loadAppearance } from './shell/appearance-store'
 // Server state lives in TanStack Query only; there is no second client store.
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: retryUnanswered } } })
 
-// Before the first render, so a dark or comfy choice never flashes light or compact.
+// Before the first render, so a dark choice never flashes light.
 applyAppearance(loadAppearance())
 
 createRoot(document.getElementById('root')!).render(
