@@ -26,7 +26,7 @@ const routeTree = rootRoute.addChildren([
   // The Todo filter, the search box's text and the Todo opened at a search match live in typed search params, so a
   // filtered view survives a reload and can be linked.
   createRoute({ getParentRoute: () => rootRoute, path: '/todos', validateSearch: parseTodosView, component: TodosView }),
-  // The open Note and the Ideas switch live in search params, so a reload keeps them and a Note can be linked.
+  // The open Note and the list's order live in search params, so a reload keeps them and a Note can be linked.
   createRoute({ getParentRoute: () => rootRoute, path: '/notes', validateSearch: parseNotesView, component: NotesView }),
   // The open day or summary, or a date range with its Tag filter, live in search params, so a review can be linked.
   createRoute({ getParentRoute: () => rootRoute, path: '/devlogs', validateSearch: parseDevlogsView, component: DevlogsView }),

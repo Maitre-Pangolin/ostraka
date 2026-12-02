@@ -2,7 +2,7 @@
 // brings the Zod schema of its header. Files are read leniently (a broken header is reported, never hidden) and
 // written strictly: under the file's lock, refused if it changed since it was loaded, the header kept byte-for-byte
 // unless a field is set, the body in the house style, and nothing written when nothing changed.
-import { mkdir, readdir, readFile, stat } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rm, stat } from 'node:fs/promises'
 import { basename, dirname, extname, join } from 'node:path'
 import { isMap, isScalar, parseDocument, stringify } from 'yaml'
 import { z } from 'zod'
@@ -162,6 +162,52 @@ export function markdownFiles<H>(kind: MarkdownKind, schema: z.ZodType<H>) {
           if (exists) throw new MarkdownFileExistsError(`${kind}/${id}.md already exists`)
           await writeFileAtomic(file, text)
           return { ...created, modifiedAt: (await stat(file)).mtime.toISOString() }
+        },
+        options.lock,
+      )
+    },
+
+    /**
+     * Writes a file back exactly as it was (Undo of `remove`), its header broken or not. Never overwrites: refused
+     * if the id was taken meanwhile.
+     */
+    async restore(id: string, text: string, options: MarkdownFileOptions = {}): Promise<MarkdownFile<H> | BrokenMarkdownFile> {
+      const file = await fileOf(id, options)
+      await mkdir(dirname(file), { recursive: true })
+      return withFileLock(
+        file,
+        async () => {
+          const exists = await stat(file).then(
+            () => true,
+            () => false,
+          )
+          if (exists) throw new MarkdownFileExistsError(`${kind}/${id}.md already exists`)
+          await writeFileAtomic(file, text)
+          return parse(id, text, (await stat(file)).mtime)
+        },
+        options.lock,
+      )
+    },
+
+    /**
+     * Removes a file under its lock, refused if it changed since `ifVersion`; its header may be broken. `before`
+     * runs first, under the lock, with the file as it is (a Snapshot that keeps it). Answers the file's text, for
+     * `restore`.
+     */
+    async remove(
+      id: string,
+      options: MarkdownChangeOptions & { before?: (current: MarkdownFile<H> | BrokenMarkdownFile) => Promise<unknown> } = {},
+    ): Promise<{ current: MarkdownFile<H> | BrokenMarkdownFile; text: string }> {
+      const file = await fileOf(id, options)
+      return withFileLock(
+        file,
+        async () => {
+          const { text, modifiedAt } = await readText(file, id)
+          assertCurrentVersion(options.ifVersion, contentVersion(text), `${kind}/${id}.md`)
+          const current = parse(id, text, modifiedAt)
+          await options.before?.(current)
+          await rm(file)
+          return { current, text }
         },
         options.lock,
       )

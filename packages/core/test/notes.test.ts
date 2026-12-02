@@ -4,9 +4,15 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   createNote,
+  deleteNote,
+  fileAtSnapshot,
+  fileHistory,
   listNotes,
   MarkdownFileError,
+  MarkdownFileExistsError,
   MarkdownFileNotFoundError,
+  restoreNote,
+  snapshot,
   readNote,
   StaleVersionError,
   updateNote,
@@ -34,18 +40,26 @@ const writeNote = async (id: string, text: string) => {
 
 describe('createNote', () => {
   it('writes notes/<id>.md with a YAML header and a title heading, and lists it', async () => {
-    const note = await createNote({ title: 'Release plan', tags: ['idea'] }, options)
-    expect(note).toMatchObject({ id: expect.stringMatching(/^[a-z0-9]{5}$/), title: 'Release plan', tags: ['idea'] })
-    expect(await readFile(noteFile(note.id), 'utf8')).toBe('---\ntags: [idea]\n---\n\n# Release plan\n')
+    const note = await createNote({ title: 'Release plan', tags: ['work'] }, options)
+    expect(note).toMatchObject({ id: expect.stringMatching(/^[a-z0-9]{5}$/), title: 'Release plan', tags: ['work'] })
+    expect(await readFile(noteFile(note.id), 'utf8')).toBe(`---\ncreated: ${note.createdAt}\ntags: [work]\n---\n\n# Release plan\n`)
+    expect(Date.now() - Date.parse(note.createdAt)).toBeLessThan(5000)
     expect(await listNotes(options)).toEqual([
-      { id: note.id, version: note.version, title: 'Release plan', tags: ['idea'], modifiedAt: expect.any(String) },
+      {
+        id: note.id,
+        version: note.version,
+        title: 'Release plan',
+        tags: ['work'],
+        modifiedAt: expect.any(String),
+        createdAt: note.createdAt,
+      },
     ])
   })
 
   it('starts a Note with no title with an empty body, titled by its id', async () => {
     const note = await createNote({}, options)
     expect(note).toMatchObject({ title: note.id, tags: [], body: '' })
-    expect(await readFile(noteFile(note.id), 'utf8')).toBe('---\ntags: []\n---\n')
+    expect(await readFile(noteFile(note.id), 'utf8')).toBe(`---\ncreated: ${note.createdAt}\ntags: []\n---\n`)
   })
 })
 
@@ -90,10 +104,52 @@ describe('listNotes', () => {
     expect((await listNotes(options)).map((note) => note.id)).toEqual(['newer', 'older'])
   })
 
-  it('lists only the Notes with a Tag: the Ideas are the Notes tagged idea', async () => {
-    await writeNote('plain', '---\ntags: [work]\n---\n')
-    await writeNote('an-idea', '---\ntags: [work, idea]\n---\n')
-    expect((await listNotes({ ...options, tag: 'idea' })).map((note) => note.id)).toEqual(['an-idea'])
+  it('lists the most recently started Note first with sort created, a broken one by its last change', async () => {
+    await writeNote('jan', '---\ncreated: 2026-01-10T09:00:00+01:00\ntags: []\n---\n')
+    await writeNote('mar', '---\ncreated: 2026-03-01\ntags: []\n---\n')
+    await writeNote('broken', '---\ntags: [oops\n---\n')
+    await utimes(noteFile('broken'), new Date(2026, 1, 1), new Date(2026, 1, 1))
+    await utimes(noteFile('mar'), new Date(2026, 0, 1), new Date(2026, 0, 1))
+    expect((await listNotes({ ...options, sort: 'created' })).map((note) => note.id)).toEqual(['mar', 'broken', 'jan'])
+    expect(await readNote('jan', options)).toMatchObject({ createdAt: '2026-01-10T08:00:00.000Z' })
+  })
+
+  it('dates a Note without a created header by the first Snapshot that holds it, else its last change', { timeout: 30_000 }, async () => {
+    await writeNote('old', '---\ntags: []\n---\nFirst\n')
+    await snapshot('first', options)
+    const [first] = await fileHistory('notes/old.md', options)
+    await writeNote('old', '---\ntags: []\n---\nSecond\n')
+    await snapshot('second', options)
+    await writeNote('unsaved', '---\ntags: []\n---\n')
+    const notes = Object.fromEntries((await listNotes(options)).map((note) => [note.id, note as Note]))
+    expect(notes.old!.createdAt).toBe(new Date(first!.date).toISOString())
+    expect(notes.unsaved!.createdAt).toBe(notes.unsaved!.modifiedAt)
+  })
+})
+
+describe('deleteNote and restoreNote', { timeout: 30_000 }, () => {
+  it('takes a Snapshot holding the Note, removes it, and puts it back as it was', async () => {
+    const text = '---\ntags: [work]  # mine\nextra: kept\n---\n\n# Plan\n\nText\n'
+    await writeNote('plan', text)
+    const deleted = await deleteNote('plan', options)
+    expect(deleted).toEqual({ id: 'plan', title: 'Plan', text })
+    await expect(readNote('plan', options)).rejects.toThrow(MarkdownFileNotFoundError)
+    const [kept] = await fileHistory('notes/plan.md', options)
+    expect(kept).toMatchObject({ message: 'delete note: Plan' })
+    expect(await fileAtSnapshot('notes/plan.md', kept!.commit, options)).toBe(text)
+
+    expect(await restoreNote({ id: 'plan', text }, options)).toMatchObject({ id: 'plan', title: 'Plan', tags: ['work'] })
+    expect(await readFile(noteFile('plan'), 'utf8')).toBe(text)
+    await expect(restoreNote({ id: 'plan', text }, options)).rejects.toThrow(MarkdownFileExistsError)
+  })
+
+  it('refuses a stale copy, and deletes a Note with a broken header by its id', async () => {
+    await writeNote('plan', '---\ntags: []\n---\n')
+    await expect(deleteNote('plan', { ...options, ifVersion: 'stale' })).rejects.toThrow(StaleVersionError)
+    await writeNote('bad', '---\ntags: [oops\n---\n')
+    expect(await deleteNote('bad', options)).toMatchObject({ id: 'bad', title: 'bad' })
+    expect(await restoreNote({ id: 'bad', text: '---\ntags: [oops\n---\n' }, options)).toMatchObject({ error: expect.any(String) })
+    await expect(deleteNote('missing', options)).rejects.toThrow(MarkdownFileNotFoundError)
   })
 })
 
@@ -104,6 +160,7 @@ describe('readNote', () => {
       id: 'plan',
       version: expect.any(String),
       modifiedAt: expect.any(String),
+      createdAt: expect.any(String),
       title: 'Plan',
       tags: ['work'],
       body: '# Plan\n\nText\n',

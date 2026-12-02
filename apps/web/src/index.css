@@ -196,6 +196,15 @@
 .ostraka-md .milkdown .milkdown-list-item-block li .label-wrapper {
   color: color-mix(in oklch, var(--foreground) 70%, transparent);
 }
+/* List items close together: Crepe gives each a 32px row around its 22.5px line. The marker keeps to the first line. */
+.ostraka-md .milkdown .milkdown-list-item-block li .label-wrapper,
+.ostraka-md .milkdown .milkdown-list-item-block li .label-wrapper .label {
+  height: 1.6em;
+  padding-block: 0;
+}
+.ostraka-md .milkdown .milkdown-list-item-block li .children p {
+  padding-block: 1px;
+}
 .ostraka-md .milkdown .milkdown-list-item-block li .label-wrapper svg {
   fill: color-mix(in oklch, var(--foreground) 70%, transparent);
 }
