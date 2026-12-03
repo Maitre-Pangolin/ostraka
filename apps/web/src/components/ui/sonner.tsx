@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react'
 import { Toaster as Sonner, type ToasterProps } from 'sonner'
 import { useAppearance } from '@/shell/appearance'
 
-// Toasts exist only for Undo (apps/web/AGENTS.md), so no status icons. The theme follows the rail's choice.
+// Toasts exist only for Undo and to confirm a copy (apps/web/AGENTS.md), so no status icons. The theme follows the rail's choice.
 const Toaster = ({ ...props }: ToasterProps) => {
   const { theme } = useAppearance()
 

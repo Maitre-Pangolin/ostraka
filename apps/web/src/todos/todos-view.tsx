@@ -1,6 +1,6 @@
 import { filterTodos, isFiltering, type TodoFilter, type TodosView as ViewState } from '@ostraka/core/todo-filter'
 import { useNavigate, useSearch } from '@tanstack/react-router'
-import { Ban, ChevronRight, ChevronsDownUp, ChevronsUpDown, ListPlus, Trash2 } from 'lucide-react'
+import { Ban, ChevronRight, ChevronsDownUp, ChevronsUpDown, ListPlus, Pin, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -12,6 +12,7 @@ import { FileHistory, HistoryButton } from '@/history/file-history'
 import { isStale } from '@/lib/api'
 import { useAfter } from '@/lib/use-after'
 import { cn } from '@/lib/utils'
+import { useNotes } from '@/notes/api'
 import { ReferenceText } from '@/references/reference-chip'
 import { useSectionSearch } from '@/search/api'
 import { useFindHighlight } from '@/search/find-highlight'
@@ -35,6 +36,8 @@ import { expandAll, isExpandable } from './expansion'
 import { TodoFilters } from './filters'
 import { QuickEntry } from './quick-entry'
 import { SubTodos } from './sub-todos'
+import { NotePicker, PinnedNoteColumn } from './pinned-note'
+import { usePinnedNote } from './pinned-note-store'
 import { DIMMED, SubTodoLines, TodoRow } from './todo-row'
 
 /**
@@ -51,6 +54,9 @@ export function TodosView() {
   const search = useSectionSearch('todo', q)
   const lists = useFindHighlight(q)
   const [historyOpen, setHistoryOpen] = useState(false)
+  const pinned = usePinnedNote()
+  // A pinned Note that is gone (deleted, or never there) is as good as none, until it comes back (Undo).
+  const pinnedNote = useNotes('edited').data?.find((note) => note.id === pinned.id)
   if (historyOpen) {
     return (
       <div className="mx-auto flex h-full max-w-3xl flex-col p-3">
@@ -62,25 +68,50 @@ export function TodosView() {
     )
   }
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-2 p-3">
-      <h1 className="sr-only">Todos</h1>
-      <QuickEntry />
-      <div className="flex items-start gap-1.5">
-        <SectionSearch value={q} onChange={(text) => setView({ ...view, q: text })} label="Search Todos" className="h-6 w-36 @md:w-48" />
-        <div className="min-w-0 flex-1">
-          <TodoFilters filter={filter} onChange={setFilter} />
+    <div className="flex h-full min-h-0">
+      <div className="min-w-0 flex-1 overflow-y-auto">
+        <div className="mx-auto flex max-w-3xl flex-col gap-2 p-3">
+          <h1 className="sr-only">Todos</h1>
+          <QuickEntry />
+          <div className="flex items-start gap-1.5">
+            <SectionSearch
+              value={q}
+              onChange={(text) => setView({ ...view, q: text })}
+              label="Search Todos"
+              className="h-6 w-36 @md:w-48"
+            />
+            <div className="min-w-0 flex-1">
+              <TodoFilters filter={filter} onChange={setFilter} />
+            </div>
+            {!pinnedNote && <PinNoteButton onPick={pinned.pin} />}
+            <HistoryButton open={false} onClick={() => setHistoryOpen(true)} />
+          </div>
+          {search.indexing && <p className="text-muted-foreground px-1 text-xs">Indexing…</p>}
+          {search.error && <p className="text-destructive px-1 text-xs">{search.error.message}</p>}
+          <div ref={lists} className="flex flex-col gap-2">
+            <section aria-label="Open Todos">
+              <OpenTodos filter={filter} found={search.found} target={target} />
+            </section>
+            <FinishedTodos filter={filter} found={search.found} target={target} />
+          </div>
         </div>
-        <HistoryButton open={false} onClick={() => setHistoryOpen(true)} />
       </div>
-      {search.indexing && <p className="text-muted-foreground px-1 text-xs">Indexing…</p>}
-      {search.error && <p className="text-destructive px-1 text-xs">{search.error.message}</p>}
-      <div ref={lists} className="flex flex-col gap-2">
-        <section aria-label="Open Todos">
-          <OpenTodos filter={filter} found={search.found} target={target} />
-        </section>
-        <FinishedTodos filter={filter} found={search.found} target={target} />
-      </div>
+      {pinnedNote && <PinnedNoteColumn pinned={pinned} note={pinnedNote} />}
     </div>
+  )
+}
+
+/** Pin a Note beside the list: in the toolbar while none is pinned, from `@5xl` only (the column shows only there). */
+function PinNoteButton({ onPick }: { onPick: (id: string) => void }) {
+  return (
+    <NotePicker
+      onPick={onPick}
+      trigger={
+        <PopoverTrigger render={<Button size="xs" variant="ghost" className="text-muted-foreground hidden @5xl:inline-flex" />}>
+          <Pin /> Pin a Note
+        </PopoverTrigger>
+      }
+    />
   )
 }
 

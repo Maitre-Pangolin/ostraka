@@ -3,7 +3,6 @@ import { normalizeTag } from '@ostraka/core/todo-tokens'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { ArrowLeft, Plus, Tag, Trash2, TriangleAlert } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -21,18 +20,8 @@ import { EmptyState } from '@/shell/shell'
 import { useTagNames } from '@/todos/api'
 import { TagDot, TagPill } from '@/todos/properties'
 import { ROW_ACTION } from '@/todos/todos-view'
-import {
-  saveNote,
-  useCreateNote,
-  useDeleteNote,
-  useNote,
-  useNotes,
-  useRestoreNote,
-  useUpdateNote,
-  type DeletedNote,
-  type Note,
-  type NoteListing,
-} from './api'
+import { saveNote, useCreateNote, useNote, useNotes, useUpdateNote, type Note, type NoteListing } from './api'
+import { useDeleteNoteWithUndo } from './delete-with-undo'
 
 // Milkdown and CodeMirror load with the first open Note, not with the app.
 import type { NoteEditorHandle } from './note-editor'
@@ -52,28 +41,15 @@ export function NotesView() {
   const open = (note: string | undefined) => setView((current) => ({ ...current, note }))
   // Saves what the open Note's editor holds: before it is deleted, so nothing is saved after.
   const flushOpen = useRef<(() => void) | undefined>(undefined)
-  const remove = useDeleteNote()
-  const restore = useRestoreNote()
+  const remove = useDeleteNoteWithUndo()
   const deleteNote = (note: { id: string; version: string; title: string }) => {
     const wasOpen = note.id === view.note
     if (wasOpen) {
       flushOpen.current?.()
       open(undefined)
     }
-    let deleted: Promise<DeletedNote | undefined> = Promise.resolve(undefined)
-    const toastId = toast('Note deleted', {
-      duration: 5000,
-      description: note.title,
-      action: {
-        label: 'Undo',
-        onClick: () => void deleted.then((gone) => gone && restore.mutate(gone, { onSuccess: () => wasOpen && open(gone.id) })),
-      },
-    })
-    // A failed delete shows in place, over the list, and its toast goes.
-    deleted = remove.mutateAsync(note).catch(() => {
-      toast.dismiss(toastId)
-      return undefined
-    })
+    // A failed delete shows in place, over the list.
+    remove.deleteNote(note, (id) => wasOpen && open(id))
   }
   return (
     <div className="flex h-full min-h-0">
@@ -89,7 +65,7 @@ export function NotesView() {
           q={view.q}
           onSearch={(q) => setView((current) => ({ ...current, q }))}
           onDelete={deleteNote}
-          error={remove.error?.message ?? restore.error?.message}
+          error={remove.error}
         />
       </section>
       <section className={cn('min-h-0 min-w-0 flex-1 flex-col', view.note ? 'flex' : 'hidden @3xl:flex')}>
@@ -295,21 +271,24 @@ function NoteRow({
 /**
  * One open Note. Typing saves after a pause, from the version the editor was loaded with; a save is refused if the
  * file changed elsewhere since, and the newer content is shown instead. A change made elsewhere while nothing is
- * waiting to be saved is shown straight away. Nothing is saved until the user edits.
+ * waiting to be saved is shown straight away. Nothing is saved until the user edits. Pinned beside the Todos, its
+ * header leaves out the dates and path, and showing it doesn't count as opening it for ⌘K's recent items.
  */
-function NoteDetail({
+export function NoteDetail({
   id,
   find,
   flushRef,
   onDelete,
+  pinned,
 }: {
   id: string
   find?: string
   flushRef: RefObject<(() => void) | undefined>
   onDelete: (note: Note) => void
+  pinned?: boolean
 }) {
   const query = useNote(id)
-  useRememberOpened('note', id, query.data?.title)
+  useRememberOpened('note', id, pinned ? undefined : query.data?.title)
   const [state, setState] = useState<SaveState>('saved')
   const [error, setError] = useState<string>()
   const [historyOpen, setHistoryOpen] = useState(false)
@@ -362,12 +341,16 @@ function NoteDetail({
         <TagAdder tags={note.tags} onAdd={(tag) => setTags([...note.tags, tag])} />
         <span className="flex-1" />
         <SaveStatus state={state} />
-        <span className="text-muted-foreground hidden gap-1 text-[11px] @md:flex">
-          <NoteDate kind="created" at={note.createdAt} />
-          <span aria-hidden>·</span>
-          <NoteDate kind="edited" at={note.modifiedAt} />
-        </span>
-        <span className="text-muted-foreground hidden truncate font-mono text-[11px] @md:inline">notes/{id}.md</span>
+        {!pinned && (
+          <>
+            <span className="text-muted-foreground hidden gap-1 text-[11px] @md:flex">
+              <NoteDate kind="created" at={note.createdAt} />
+              <span aria-hidden>·</span>
+              <NoteDate kind="edited" at={note.modifiedAt} />
+            </span>
+            <span className="text-muted-foreground hidden truncate font-mono text-[11px] @md:inline">notes/{id}.md</span>
+          </>
+        )}
         <IconButton label="Delete Note" onClick={() => onDelete(note)}>
           <Trash2 />
         </IconButton>
