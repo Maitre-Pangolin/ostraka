@@ -40,28 +40,78 @@ export function ContactCard({ person }: { person: Person }) {
 }
 
 /**
- * The Slack DM and Email buttons, Slack first and primary. Nothing when the Person has neither. `fill` stretches the
- * first button across the card; `size` is `xs` on a People view row.
+ * The Slack DM and Email buttons, always Slack first in `primary` and Email in outline. `fill` stretches the first one
+ * across a contact card; `size` is `xs` on a People view card. A missing one is left out, or with `keepPlaces` (the
+ * People view, so the buttons line up from card to card) shown greyed out and inert, saying what is missing.
  */
-export function ContactActions({ person, size = 'sm', fill }: { person: Person; size?: 'sm' | 'xs'; fill?: boolean }) {
+export function ContactActions({
+  person,
+  size = 'sm',
+  fill,
+  keepPlaces,
+}: {
+  person: Person
+  size?: 'sm' | 'xs'
+  fill?: boolean
+  keepPlaces?: boolean
+}) {
   const links = usePersonLinks(person)
-  if (!links.slack && !links.email) return null
+  if (!links.slack && !links.email && !keepPlaces) return null
+  const slack = (
+    <>
+      <MessageCircle /> Slack DM
+    </>
+  )
+  const email = (
+    <>
+      <Mail /> Email
+    </>
+  )
   return (
     <div className="flex shrink-0 gap-1.5">
-      {links.slack && (
+      {links.slack ? (
         <a href={links.slack} {...newTab(links.slack)} className={cn(buttonVariants({ size }), fill && 'flex-1')}>
-          <MessageCircle /> Slack DM
+          {slack}
         </a>
+      ) : (
+        keepPlaces && (
+          <Missing size={size} variant="default" title="No Slack handle or ID yet">
+            {slack}
+          </Missing>
+        )
       )}
-      {links.email && (
-        <a
-          href={links.email}
-          className={cn(buttonVariants({ size, variant: links.slack ? 'outline' : 'default' }), fill && !links.slack && 'flex-1')}
-        >
-          <Mail /> Email
+      {links.email ? (
+        <a href={links.email} className={cn(buttonVariants({ size, variant: 'outline' }), fill && !links.slack && 'flex-1')}>
+          {email}
         </a>
+      ) : (
+        keepPlaces && (
+          <Missing size={size} variant="outline" title="No email yet">
+            {email}
+          </Missing>
+        )
       )}
     </div>
+  )
+}
+
+/** A contact button in its place, greyed out and inert, for a way to reach the Person that isn't known yet. */
+function Missing({
+  size,
+  variant,
+  title,
+  children,
+}: {
+  size: 'sm' | 'xs'
+  variant: 'default' | 'outline'
+  title: string
+  children: ReactNode
+}) {
+  // The title sits on a wrapper: the button look itself takes no pointer, so it has no hover state.
+  return (
+    <span aria-hidden title={title} className="flex">
+      <span className={cn(buttonVariants({ size, variant }), 'pointer-events-none opacity-35')}>{children}</span>
+    </span>
   )
 }
 
