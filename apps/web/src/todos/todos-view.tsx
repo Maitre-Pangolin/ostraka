@@ -107,7 +107,7 @@ function PinNoteButton({ onPick }: { onPick: (id: string) => void }) {
     <NotePicker
       onPick={onPick}
       trigger={
-        <PopoverTrigger render={<Button size="xs" variant="ghost" className="text-muted-foreground hidden @5xl:inline-flex" />}>
+        <PopoverTrigger render={<Button size="xs" variant="outline" className="hidden @5xl:inline-flex" />}>
           <Pin /> Pin a Note
         </PopoverTrigger>
       }

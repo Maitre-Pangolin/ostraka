@@ -195,10 +195,9 @@ function PersonRow({
           value={person.name}
           required
           onSave={(name) => save('Name', { name })}
-          className={cn('text-sm font-medium', person.ignored && 'text-muted-foreground', stub && STUB_UNDERLINE)}
+          // The name gives way after the `@id`, and only past 45% of the row.
+          className={cn('max-w-[45%] shrink-0 text-sm font-medium', person.ignored && 'text-muted-foreground', stub && STUB_UNDERLINE)}
         />
-        {stub && <PersonPill>Incomplete</PersonPill>}
-        {person.ignored && <PersonPill>Ignored</PersonPill>}
         {renaming ? (
           <RenameField
             person={person}
@@ -211,14 +210,22 @@ function PersonRow({
         ) : (
           <span className="text-muted-foreground min-w-0 truncate text-xs">{mentionToken(person.id)}</span>
         )}
+        {stub && <PersonPill>Incomplete</PersonPill>}
+        {person.ignored && <PersonPill>Ignored</PersonPill>}
         <span className="flex-1" />
-        <ContactActions person={person} size="xs" />
-        {mentions !== undefined && (
-          <span className="text-muted-foreground shrink-0 text-xs" title={mentionsText(mentions)}>
-            <span className="hidden @md:inline">{mentionsText(mentions)}</span>
-            <span className="@md:hidden">{mentions}</span>
-          </span>
-        )}
+        <ContactActions person={person} size="xs" keepPlaces />
+        {/* A fixed width, so the buttons before it line up from card to card. */}
+        <span
+          className="text-muted-foreground w-[2.5em] shrink-0 text-right text-xs @md:w-[6.5em]"
+          title={mentions === undefined ? undefined : mentionsText(mentions)}
+        >
+          {mentions !== undefined && (
+            <>
+              <span className="hidden @md:inline">{mentionsText(mentions)}</span>
+              <span className="@md:hidden">{mentions}</span>
+            </>
+          )}
+        </span>
         <button
           type="button"
           aria-label={`Rename ${mentionToken(person.id)}`}
