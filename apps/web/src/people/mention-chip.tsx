@@ -4,24 +4,16 @@
 // "Incomplete"; a new Person picked from "Add Person" and not saved yet is marked new. A Mention of an id not in the
 // People directory stays plain text, with an offer to add that Person. The same chip shows in lists and, as an atom,
 // inside the chip editor.
-import {
-  mentionToken,
-  personLinks,
-  personNameFromId,
-  type MentionSuggestion,
-  type NewPersonSuggestion,
-  type PersonLinks,
-} from '@ostraka/core/mentions'
+import { mentionToken, personNameFromId, type MentionSuggestion, type NewPersonSuggestion } from '@ostraka/core/mentions'
 import { isStubPerson } from '@ostraka/core/person-schema'
-import { Check, Copy, GitBranch, Mail, MessageCircle, SquareKanban, UserPlus, UserRound } from 'lucide-react'
-import { useState, type FormEvent, type ReactNode } from 'react'
-import { buttonVariants, Button } from '@/components/ui/button'
+import { UserPlus, UserRound } from 'lucide-react'
+import { useState, type FormEvent } from 'react'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
-import { useReferenceSites } from '@/references/api'
-import { useSettings } from '@/settings/api'
 import { useAddPerson, usePeopleIndex, type Person } from './api'
+import { ContactCard, PersonHeading } from './contact-card'
 import { useNewPeople, type NewPerson } from './new-people'
 
 const focusRing = 'outline-none focus-visible:ring-3 focus-visible:ring-ring/50'
@@ -113,115 +105,6 @@ function NewPersonCard({ person }: { person: NewPerson }) {
       <PersonHeading name={person.name} id={person.id} />
       <p className="text-muted-foreground text-xs">New Person: added to the People directory when this is saved.</p>
     </>
-  )
-}
-
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .map((word) => word[0] ?? '')
-    .join('')
-    .slice(0, 2)
-    .toUpperCase()
-
-/** How to reach a Person: Slack DM first, then email, GitLab and Jira, each value copyable. */
-export function ContactCard({ person }: { person: Person }) {
-  const slackTeam = useSettings().data?.slack.team_id
-  const links: PersonLinks = personLinks(person, { ...useReferenceSites(), slackTeam })
-  const slack = person.slackHandle ? `@${person.slackHandle}` : person.slackId
-  return (
-    <>
-      <PersonHeading name={person.name} id={person.id} stub={isStubPerson(person)} />
-      {isStubPerson(person) && <p className="text-muted-foreground text-xs">No email or IDs yet: the people skill fills them in.</p>}
-      {(links.slack || links.email) && (
-        <div className="flex gap-1.5">
-          {links.slack && (
-            <a href={links.slack} {...newTab(links.slack)} className={cn(buttonVariants({ size: 'sm' }), 'flex-1')}>
-              <MessageCircle /> Slack DM
-            </a>
-          )}
-          {links.email && (
-            <a
-              href={links.email}
-              className={cn(buttonVariants({ size: 'sm', variant: links.slack ? 'outline' : 'default' }), !links.slack && 'flex-1')}
-            >
-              <Mail /> Email
-            </a>
-          )}
-        </div>
-      )}
-      <dl className="flex flex-col gap-0.5">
-        <ContactRow icon={<MessageCircle />} label="Slack" value={slack} href={links.slack} />
-        <ContactRow icon={<Mail />} label="Email" value={person.email} href={links.email} />
-        <ContactRow icon={<GitBranch />} label="GitLab" value={person.gitlabUsername} href={links.gitlab} />
-        <ContactRow icon={<SquareKanban />} label="Jira" value={person.jiraAccountId} href={links.jira} />
-      </dl>
-    </>
-  )
-}
-
-/** Web links open in a new tab; an app link (`slack://`, `mailto:`) opens in place, leaving no empty tab behind. */
-const newTab = (href: string) => (/^https?:/.test(href) ? { target: '_blank', rel: 'noreferrer' } : {})
-
-function PersonHeading({ name, id, stub }: { name: string; id: string; stub?: boolean }) {
-  return (
-    <div className="flex min-w-0 items-center gap-2">
-      <span aria-hidden className="bg-primary/15 text-primary grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold">
-        {initials(name)}
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium">{name}</p>
-        <p className="text-muted-foreground truncate text-[11px]">{mentionToken(id)}</p>
-      </div>
-      {stub && <PersonPill>Incomplete</PersonPill>}
-    </div>
-  )
-}
-
-/** A muted outline pill after a Person's name: "Incomplete" for a Stub Person, "Ignored" in the People view. */
-export function PersonPill({ children }: { children: ReactNode }) {
-  return <span className="text-muted-foreground shrink-0 rounded-full border px-1.5 py-px text-[11px]">{children}</span>
-}
-
-function ContactRow({ icon, label, value, href }: { icon: ReactNode; label: string; value?: string; href?: string }) {
-  if (!value) return null
-  return (
-    <div className="flex h-6 min-w-0 items-center gap-2 text-xs">
-      <dt className="text-muted-foreground flex w-16 shrink-0 items-center gap-1.5 [&_svg]:size-3">
-        {icon}
-        {label}
-      </dt>
-      <dd className="min-w-0 flex-1 truncate">
-        {href ? (
-          <a href={href} {...newTab(href)} className={cn('hover:text-primary rounded underline-offset-2 hover:underline', focusRing)}>
-            {value}
-          </a>
-        ) : (
-          value
-        )}
-      </dd>
-      <CopyButton value={value} label={label} />
-    </div>
-  )
-}
-
-function CopyButton({ value, label }: { value: string; label: string }) {
-  const [copied, setCopied] = useState(false)
-  return (
-    <button
-      type="button"
-      aria-label={copied ? `${label} copied` : `Copy ${label}`}
-      title={copied ? 'Copied' : 'Copy'}
-      onClick={() => {
-        void navigator.clipboard?.writeText(value).then(() => {
-          setCopied(true)
-          setTimeout(() => setCopied(false), 1500)
-        })
-      }}
-      className={cn('text-muted-foreground hover:text-foreground shrink-0 rounded p-0.5', focusRing)}
-    >
-      {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
-    </button>
   )
 }
 

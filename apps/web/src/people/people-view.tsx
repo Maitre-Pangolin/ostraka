@@ -1,5 +1,5 @@
-// The People view: every Person in the People directory with their identities, edited in place, and how many Mentions
-// they have. A rename or merge rewrites their Mentions in Todos, Notes and Dev logs, and ignoring one stops the skills
+// The People view: every Person in the People directory as a card with their identities, edited in place, how many
+// Mentions they have, and the contact card's ways to reach them (Slack DM, Email, a copy button per identity). A rename or merge rewrites their Mentions in Todos, Notes and Dev logs, and ignoring one stops the skills
 // offering them, so each waits for a confirmation Dialog. Stub Persons are filled in by the `people` skill, not here:
 // the app has no access to Slack, Jira or GitLab users.
 import { foldText, mentionToken, personIdFromName } from '@ostraka/core/mentions'
@@ -24,12 +24,16 @@ import {
   type Person,
   type PersonEdit,
 } from './api'
-import { PersonPill, STUB_UNDERLINE } from './mention-chip'
+import { ContactActions, CopyButton, PersonAvatar, PersonPill } from './contact-card'
+import { STUB_UNDERLINE } from './mention-chip'
 
 const focusRing = 'outline-none focus-visible:ring-3 focus-visible:ring-ring/50'
 const ROW_ACTION =
   'text-muted-foreground hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:opacity-100 grid size-6 shrink-0 place-items-center rounded-md opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 ' +
   focusRing
+
+/** A value's copy button: shown while its value is hovered or the button has keyboard focus. */
+const FIELD_ACTION = 'opacity-0 group-hover/field:opacity-100 focus-visible:opacity-100'
 
 /** “No Mentions”, “1 Mention”, “7 Mentions”. */
 const mentionsText = (count: number) => (count === 0 ? 'No Mentions' : count === 1 ? '1 Mention' : `${count} Mentions`)
@@ -109,7 +113,7 @@ export function PeopleView() {
               <code className="bg-muted rounded px-1 font-mono">/people</code> in Claude Code to fill them in.
             </p>
           )}
-          <ul aria-label="People" className="flex flex-col">
+          <ul aria-label="People" className="flex flex-col gap-2">
             {people.map((person) => (
               <PersonRow
                 key={person.id}
@@ -141,13 +145,16 @@ export function PeopleView() {
   )
 }
 
-/** The identities shown under a Person's name, in the order the contact card uses. */
-const FIELDS: { key: keyof PersonIdentities | 'aliases'; label: string; mono?: boolean; prefix?: string }[] = [
-  { key: 'email', label: 'Email' },
-  { key: 'slackHandle', label: 'Slack', prefix: '@' },
-  { key: 'slackId', label: 'Slack ID', mono: true },
-  { key: 'gitlabUsername', label: 'GitLab' },
-  { key: 'jiraAccountId', label: 'Jira', mono: true },
+/**
+ * The identities shown under a Person's name, in the order the contact card uses. Each identity is copyable, named
+ * in full in its copy button and toast (`copy`); the aliases aren't.
+ */
+const FIELDS: { key: keyof PersonIdentities | 'aliases'; label: string; mono?: boolean; prefix?: string; copy?: string }[] = [
+  { key: 'email', label: 'Email', copy: 'Email' },
+  { key: 'slackHandle', label: 'Slack', prefix: '@', copy: 'Slack handle' },
+  { key: 'slackId', label: 'Slack ID', mono: true, copy: 'Slack ID' },
+  { key: 'gitlabUsername', label: 'GitLab', copy: 'GitLab username' },
+  { key: 'jiraAccountId', label: 'Jira', mono: true, copy: 'Jira account ID' },
   { key: 'aliases', label: 'Aliases' },
 ]
 
@@ -180,8 +187,9 @@ function PersonRow({
   }
 
   return (
-    <li className="group/row hover:bg-muted/40 flex flex-col gap-0.5 rounded-md px-1.5 py-1.5">
+    <li className="group/row bg-card hover:border-foreground/25 flex flex-col gap-1.5 rounded-lg border px-2.5 py-2 transition-colors">
       <div className="flex min-w-0 items-center gap-2">
+        <PersonAvatar name={person.name} className={cn('size-7', person.ignored && 'opacity-50')} />
         <InlineField
           label={`Name of ${mentionToken(person.id)}`}
           value={person.name}
@@ -204,6 +212,7 @@ function PersonRow({
           <span className="text-muted-foreground min-w-0 truncate text-xs">{mentionToken(person.id)}</span>
         )}
         <span className="flex-1" />
+        <ContactActions person={person} size="xs" />
         {mentions !== undefined && (
           <span className="text-muted-foreground shrink-0 text-xs" title={mentionsText(mentions)}>
             <span className="hidden @md:inline">{mentionsText(mentions)}</span>
@@ -236,9 +245,9 @@ function PersonRow({
           </button>
         )}
       </div>
-      <dl className="grid grid-cols-2 gap-x-4 @2xl:grid-cols-3">
-        {FIELDS.map(({ key, label, mono, prefix }) => (
-          <div key={key} className="flex h-6 min-w-0 items-center gap-2 text-xs">
+      <dl className="grid grid-cols-2 gap-x-4 pl-9 @2xl:grid-cols-3">
+        {FIELDS.map(({ key, label, mono, prefix, copy }) => (
+          <div key={key} className="group/field flex h-6 min-w-0 items-center gap-1 text-xs">
             <dt className="text-muted-foreground w-14 shrink-0 whitespace-nowrap">{label}</dt>
             <dd className="flex min-w-0 flex-1">
               {key === 'aliases' ? (
@@ -264,6 +273,9 @@ function PersonRow({
                 />
               )}
             </dd>
+            {copy && key !== 'aliases' && person[key] && (
+              <CopyButton value={`${prefix ?? ''}${person[key]}`} label={copy} className={FIELD_ACTION} />
+            )}
           </div>
         ))}
       </dl>
