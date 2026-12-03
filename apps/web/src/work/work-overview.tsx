@@ -395,3 +395,14 @@ export function WorkDetails() {
     </div>
   )
 }
+
+/** PROTOTYPE (#64): the same panels, always stacked, for a column beside the Todos list. */
+export function WorkColumn() {
+  const { gitlab, jira } = useWorkSources()
+  return (
+    <div className="flex flex-col divide-y [&_section>div]:max-h-none">
+      <GitLabDetails gitlab={gitlab} />
+      <JiraDetails jira={jira} />
+    </div>
+  )
+}

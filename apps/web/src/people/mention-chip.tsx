@@ -15,6 +15,7 @@ import {
 import { isStubPerson } from '@ostraka/core/person-schema'
 import { Check, Copy, GitBranch, Mail, MessageCircle, SquareKanban, UserPlus, UserRound } from 'lucide-react'
 import { useState, type FormEvent, type ReactNode } from 'react'
+import { toast } from 'sonner'
 import { buttonVariants, Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -125,38 +126,59 @@ const initials = (name: string) =>
     .toUpperCase()
 
 /** How to reach a Person: Slack DM first, then email, GitLab and Jira, each value copyable. */
-export function ContactCard({ person }: { person: Person }) {
+export function ContactCard({ person, rowsOnly }: { person: Person; rowsOnly?: boolean }) {
   const slackTeam = useSettings().data?.slack.team_id
   const links: PersonLinks = personLinks(person, { ...useReferenceSites(), slackTeam })
   const slack = person.slackHandle ? `@${person.slackHandle}` : person.slackId
   return (
     <>
-      <PersonHeading name={person.name} id={person.id} stub={isStubPerson(person)} />
-      {isStubPerson(person) && <p className="text-muted-foreground text-xs">No email or IDs yet: the people skill fills them in.</p>}
-      {(links.slack || links.email) && (
-        <div className="flex gap-1.5">
-          {links.slack && (
-            <a href={links.slack} {...newTab(links.slack)} className={cn(buttonVariants({ size: 'sm' }), 'flex-1')}>
-              <MessageCircle /> Slack DM
-            </a>
-          )}
-          {links.email && (
-            <a
-              href={links.email}
-              className={cn(buttonVariants({ size: 'sm', variant: links.slack ? 'outline' : 'default' }), !links.slack && 'flex-1')}
-            >
-              <Mail /> Email
-            </a>
-          )}
-        </div>
+      {!rowsOnly && (
+        <>
+          <PersonHeading name={person.name} id={person.id} stub={isStubPerson(person)} />
+          {isStubPerson(person) && <p className="text-muted-foreground text-xs">No email or IDs yet: the people skill fills them in.</p>}
+          <ContactActions person={person} className="[&>a:first-child]:flex-1" />
+        </>
       )}
-      <dl className="flex flex-col gap-0.5">
+      <dl className={cn('flex flex-col gap-0.5', rowsOnly && 'grid grid-cols-1 gap-x-4 @2xl:grid-cols-2')}>
         <ContactRow icon={<MessageCircle />} label="Slack" value={slack} href={links.slack} />
         <ContactRow icon={<Mail />} label="Email" value={person.email} href={links.email} />
         <ContactRow icon={<GitBranch />} label="GitLab" value={person.gitlabUsername} href={links.gitlab} />
         <ContactRow icon={<SquareKanban />} label="Jira" value={person.jiraAccountId} href={links.jira} />
       </dl>
     </>
+  )
+}
+
+/** PROTOTYPE: the Slack DM and Email buttons, shared by the contact card and the People view. Nothing when neither. */
+export function ContactActions({ person, size = 'sm', className }: { person: Person; size?: 'sm' | 'xs'; className?: string }) {
+  const slackTeam = useSettings().data?.slack.team_id
+  const links = personLinks(person, { ...useReferenceSites(), slackTeam })
+  if (!links.slack && !links.email) return null
+  return (
+    <div className={cn('flex gap-1.5', className)}>
+      {links.slack && (
+        <a href={links.slack} {...newTab(links.slack)} className={buttonVariants({ size })}>
+          <MessageCircle /> Slack DM
+        </a>
+      )}
+      {links.email && (
+        <a href={links.email} className={buttonVariants({ size, variant: links.slack ? 'outline' : 'default' })}>
+          <Mail /> Email
+        </a>
+      )}
+    </div>
+  )
+}
+
+/** PROTOTYPE: the round initials before a Person's name. */
+export function PersonAvatar({ name, className }: { name: string; className?: string }) {
+  return (
+    <span
+      aria-hidden
+      className={cn('bg-primary/15 text-primary grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold', className)}
+    >
+      {initials(name)}
+    </span>
   )
 }
 
@@ -205,20 +227,23 @@ function ContactRow({ icon, label, value, href }: { icon: ReactNode; label: stri
   )
 }
 
-function CopyButton({ value, label }: { value: string; label: string }) {
+/** PROTOTYPE: copies a value, then confirms with a check and a small toast naming what was copied. */
+export function CopyButton({ value, label, className }: { value: string; label: string; className?: string }) {
   const [copied, setCopied] = useState(false)
   return (
     <button
       type="button"
       aria-label={copied ? `${label} copied` : `Copy ${label}`}
-      title={copied ? 'Copied' : 'Copy'}
-      onClick={() => {
+      title={copied ? 'Copied' : `Copy ${label}`}
+      onClick={(event) => {
+        event.stopPropagation()
         void navigator.clipboard?.writeText(value).then(() => {
           setCopied(true)
+          toast(`${label} copied`, { description: value, duration: 2000 })
           setTimeout(() => setCopied(false), 1500)
         })
       }}
-      className={cn('text-muted-foreground hover:text-foreground shrink-0 rounded p-0.5', focusRing)}
+      className={cn('text-muted-foreground hover:text-foreground shrink-0 rounded p-0.5', focusRing, className)}
     >
       {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
     </button>

@@ -24,7 +24,7 @@ import {
   type Person,
   type PersonEdit,
 } from './api'
-import { PersonPill, STUB_UNDERLINE } from './mention-chip'
+import { ContactActions, ContactCard, CopyButton, PersonAvatar, PersonPill, STUB_UNDERLINE } from './mention-chip'
 
 const focusRing = 'outline-none focus-visible:ring-3 focus-visible:ring-ring/50'
 const ROW_ACTION =
@@ -40,8 +40,11 @@ type Pending =
   | { action: 'merge'; person: Person; into: Person }
   | { action: 'ignore'; person: Person }
 
+/** PROTOTYPE: A today's flat list, B bordered cards, C bordered cards with the contact card beside the fields. */
+type Variant = 'A' | 'B' | 'C'
+
 /** People: the People directory, its identities edited in place, and the changes that keep it clean. */
-export function PeopleView() {
+export function PeopleView({ variant = 'A' }: { variant?: Variant }) {
   const { data: people, error, isPending } = usePeople()
   const { data: counts } = useMentionCounts()
   const showSkeleton = useAfter(300, isPending)
@@ -109,10 +112,11 @@ export function PeopleView() {
               <code className="bg-muted rounded px-1 font-mono">/people</code> in Claude Code to fill them in.
             </p>
           )}
-          <ul aria-label="People" className="flex flex-col">
+          <ul aria-label="People" className={cn('flex flex-col', variant !== 'A' && 'gap-2')}>
             {people.map((person) => (
               <PersonRow
                 key={person.id}
+                variant={variant}
                 person={person}
                 mentions={counts && countOf(person.id)}
                 others={people.filter((other) => other.id !== person.id)}
@@ -142,16 +146,17 @@ export function PeopleView() {
 }
 
 /** The identities shown under a Person's name, in the order the contact card uses. */
-const FIELDS: { key: keyof PersonIdentities | 'aliases'; label: string; mono?: boolean; prefix?: string }[] = [
-  { key: 'email', label: 'Email' },
-  { key: 'slackHandle', label: 'Slack', prefix: '@' },
-  { key: 'slackId', label: 'Slack ID', mono: true },
-  { key: 'gitlabUsername', label: 'GitLab' },
-  { key: 'jiraAccountId', label: 'Jira', mono: true },
+const FIELDS: { key: keyof PersonIdentities | 'aliases'; label: string; mono?: boolean; prefix?: string; copy?: string }[] = [
+  { key: 'email', label: 'Email', copy: 'Email' },
+  { key: 'slackHandle', label: 'Slack', prefix: '@', copy: 'Slack handle' },
+  { key: 'slackId', label: 'Slack ID', mono: true, copy: 'Slack ID' },
+  { key: 'gitlabUsername', label: 'GitLab', copy: 'GitLab username' },
+  { key: 'jiraAccountId', label: 'Jira', mono: true, copy: 'Jira account ID' },
   { key: 'aliases', label: 'Aliases' },
 ]
 
 function PersonRow({
+  variant,
   person,
   mentions,
   others,
@@ -160,6 +165,7 @@ function PersonRow({
   onIgnore,
   onStopIgnoring,
 }: {
+  variant: Variant
   person: Person
   /** Undefined while the counts load. */
   mentions: number | undefined
@@ -172,6 +178,7 @@ function PersonRow({
   const edit = useEditPerson()
   const [failure, setFailure] = useState<string | null>(null)
   const [renaming, setRenaming] = useState(false)
+  const [editing, setEditing] = useState(false)
   const stub = isStubPerson(person)
 
   const save = (what: string, change: PersonEdit) => {
@@ -179,9 +186,17 @@ function PersonRow({
     edit.mutate({ id: person.id, edit: change }, { onError: (cause) => setFailure(`Couldn’t save ${what}: ${cause.message}`) })
   }
 
+  const card = variant !== 'A'
   return (
-    <li className="group/row hover:bg-muted/40 flex flex-col gap-0.5 rounded-md px-1.5 py-1.5">
+    <li
+      className={
+        card
+          ? 'group/row bg-card hover:border-foreground/25 flex flex-col gap-1.5 rounded-lg border px-2.5 py-2 transition-colors'
+          : 'group/row hover:bg-muted/40 flex flex-col gap-0.5 rounded-md px-1.5 py-1.5'
+      }
+    >
       <div className="flex min-w-0 items-center gap-2">
+        {card && <PersonAvatar name={person.name} className={cn('size-7', person.ignored && 'opacity-50')} />}
         <InlineField
           label={`Name of ${mentionToken(person.id)}`}
           value={person.name}
@@ -204,6 +219,21 @@ function PersonRow({
           <span className="text-muted-foreground min-w-0 truncate text-xs">{mentionToken(person.id)}</span>
         )}
         <span className="flex-1" />
+        {card && <ContactActions person={person} size="xs" className="shrink-0" />}
+        {variant === 'C' && (
+          <button
+            type="button"
+            aria-pressed={editing}
+            onClick={() => setEditing(!editing)}
+            className={cn(
+              'text-muted-foreground hover:bg-muted hover:text-foreground shrink-0 rounded-md px-1.5 py-0.5 text-xs',
+              editing && 'bg-muted text-foreground',
+              focusRing,
+            )}
+          >
+            {editing ? 'Done' : 'Edit'}
+          </button>
+        )}
         {mentions !== undefined && (
           <span className="text-muted-foreground shrink-0 text-xs" title={mentionsText(mentions)}>
             <span className="hidden @md:inline">{mentionsText(mentions)}</span>
@@ -236,37 +266,50 @@ function PersonRow({
           </button>
         )}
       </div>
-      <dl className="grid grid-cols-2 gap-x-4 @2xl:grid-cols-3">
-        {FIELDS.map(({ key, label, mono, prefix }) => (
-          <div key={key} className="flex h-6 min-w-0 items-center gap-2 text-xs">
-            <dt className="text-muted-foreground w-14 shrink-0 whitespace-nowrap">{label}</dt>
-            <dd className="flex min-w-0 flex-1">
-              {key === 'aliases' ? (
-                <InlineField
-                  label={`Aliases of ${person.name}`}
-                  value={person.aliases.join(', ') || undefined}
-                  onSave={(text) =>
-                    save('Aliases', {
-                      aliases: text
-                        .split(',')
-                        .map((alias) => alias.trim())
-                        .filter(Boolean),
-                    })
-                  }
-                />
-              ) : (
-                <InlineField
-                  label={`${label} of ${person.name}`}
-                  value={person[key]}
-                  prefix={prefix}
-                  onSave={(value) => save(label, { [key]: value || null })}
-                  className={cn(mono && 'font-mono')}
+      {variant === 'C' && !editing ? (
+        <div className={cn(card && 'pl-9')}>
+          <ContactCard person={person} rowsOnly />
+        </div>
+      ) : (
+        <dl className={cn('grid grid-cols-2 gap-x-4 @2xl:grid-cols-3', card && 'pl-9')}>
+          {FIELDS.map(({ key, label, mono, prefix, copy }) => (
+            <div key={key} className="group/field flex h-6 min-w-0 items-center gap-2 text-xs">
+              <dt className="text-muted-foreground w-14 shrink-0 whitespace-nowrap">{label}</dt>
+              <dd className="flex min-w-0 flex-1">
+                {key === 'aliases' ? (
+                  <InlineField
+                    label={`Aliases of ${person.name}`}
+                    value={person.aliases.join(', ') || undefined}
+                    onSave={(text) =>
+                      save('Aliases', {
+                        aliases: text
+                          .split(',')
+                          .map((alias) => alias.trim())
+                          .filter(Boolean),
+                      })
+                    }
+                  />
+                ) : (
+                  <InlineField
+                    label={`${label} of ${person.name}`}
+                    value={person[key]}
+                    prefix={prefix}
+                    onSave={(value) => save(label, { [key]: value || null })}
+                    className={cn(mono && 'font-mono')}
+                  />
+                )}
+              </dd>
+              {card && copy && key !== 'aliases' && person[key] && (
+                <CopyButton
+                  value={`${prefix ?? ''}${person[key]}`}
+                  label={copy}
+                  className="opacity-0 group-hover/field:opacity-100 focus-visible:opacity-100"
                 />
               )}
-            </dd>
-          </div>
-        ))}
-      </dl>
+            </div>
+          ))}
+        </dl>
+      )}
       {failure && (
         <p role="alert" className="text-destructive text-xs wrap-anywhere">
           {failure}

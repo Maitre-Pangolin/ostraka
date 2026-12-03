@@ -297,7 +297,7 @@ function NoteRow({
  * file changed elsewhere since, and the newer content is shown instead. A change made elsewhere while nothing is
  * waiting to be saved is shown straight away. Nothing is saved until the user edits.
  */
-function NoteDetail({
+export function NoteDetail({
   id,
   find,
   flushRef,
