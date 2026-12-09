@@ -2,6 +2,8 @@
 // control over it; on each row's hover, level chips expand that subtree down to a level (⌥-click a chevron does the
 // whole subtree).
 import { ChevronRight, ChevronsDownUp } from 'lucide-react'
+import { useEffect } from 'react'
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { AssigneePicker, PriorityPicker, StatusPicker, TypeIcon } from './bits'
 import type { Issue, Level, Tree } from './data'
@@ -13,12 +15,19 @@ type Props = { tree: Tree; openKey?: string; onOpen: (key: string) => void }
 
 export function TreeA({ tree, openKey, onOpen }: Props) {
   const ex = useExpansion(tree)
+  // A new filter opens whatever leads to a match, so matches never hide in folded rows.
+  useEffect(() => {
+    if (tree.match) ex.revealMatches()
+  }, [tree.match])
   return (
     <div className="flex flex-col">
       <div className="bg-background sticky top-0 z-10 flex items-center gap-2 border-b px-3 py-1.5 text-xs">
+        <Button variant="outline" size="xs" onClick={() => ex.collapseAll()}>
+          <ChevronsDownUp /> Collapse all
+        </Button>
         <span className="text-muted-foreground whitespace-nowrap">Expand to</span>
         <div role="group" aria-label="Expand every row to" className="bg-muted flex rounded-lg p-0.5">
-          {LEVELS.map((level) => (
+          {LEVELS.filter((level) => level < 2).map((level) => (
             <button key={level} type="button" className="hover:bg-background rounded-md px-2 py-0.5 whitespace-nowrap focus-visible:ring-3 focus-visible:ring-ring/50 outline-none" onClick={() => ex.expandAllTo(level)}>
               {LEVEL_NAME[level]}
             </button>

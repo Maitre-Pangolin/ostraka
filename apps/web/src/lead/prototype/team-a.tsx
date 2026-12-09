@@ -10,9 +10,9 @@ import { Context, memberWork } from './team-work'
 
 export const TEAM_A_NAME = 'Columns'
 
-type Props = { tree: Tree; showClosed: boolean; openKey?: string; onOpen: (key: string) => void }
+type Props = { tree: Tree; openKey?: string; onOpen: (key: string) => void }
 
-export function TeamA({ tree, showClosed, openKey, onOpen }: Props) {
+export function TeamA({ tree, openKey, onOpen }: Props) {
   const columns = [...TEAM.map((m) => ({ id: m.id as string | undefined, name: m.name })), { id: undefined, name: 'Unassigned' }]
   return (
     <div className="flex h-full flex-col">
@@ -21,15 +21,15 @@ export function TeamA({ tree, showClosed, openKey, onOpen }: Props) {
       </p>
       <div className="flex min-h-0 flex-1 gap-2 overflow-x-auto p-3">
         {columns.map((column) => (
-          <Column key={column.name} id={column.id} name={column.name} tree={tree} showClosed={showClosed} openKey={openKey} onOpen={onOpen} />
+          <Column key={column.name} id={column.id} name={column.name} tree={tree} openKey={openKey} onOpen={onOpen} />
         ))}
       </div>
     </div>
   )
 }
 
-function Column({ id, name, tree, showClosed, openKey, onOpen }: Props & { id: string | undefined; name: string }) {
-  const work = memberWork(tree, id, showClosed)
+function Column({ id, name, tree, openKey, onOpen }: Props & { id: string | undefined; name: string }) {
+  const work = memberWork(tree, id)
   const [openGroups, setOpenGroups] = useState<Set<string>>(new Set())
   return (
     <section aria-label={name} className="bg-muted/40 flex w-72 shrink-0 flex-col rounded-xl border">

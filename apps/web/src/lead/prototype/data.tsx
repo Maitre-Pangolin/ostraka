@@ -219,12 +219,14 @@ export type Tree = {
   /** Done / in progress / to do among all level-0 work under a node. */
   workMix: (key: string) => { done: number; doing: number; todo: number }
   ancestors: (key: string) => Issue[]
-  /** Whether a node shows: open, or closed with open descendants (then dimmed), or closed shown. */
+  /** Whether a node shows: it matches the filter (or there is none), or only something under it does (then dimmed). */
   visible: (issue: Issue) => 'show' | 'dim' | 'hide'
+  /** The filter's match, if one is set. */
+  match?: (issue: Issue) => boolean
   descendants: (key: string) => Issue[]
 }
 
-export function buildTree(issues: Issue[], showClosed: boolean): Tree {
+export function buildTree(issues: Issue[], match?: (issue: Issue) => boolean): Tree {
   const all = [...issues]
   const orphanEpics = issues.some((i) => i.level === 1 && !i.parent && i.category !== 'done')
   const orphanWork = issues.some((i) => i.level === 0 && !i.parent && i.category !== 'done')
@@ -244,7 +246,6 @@ export function buildTree(issues: Issue[], showClosed: boolean): Tree {
   roots.sort((a, b) => a.rank - b.rank)
   const children = (key: string) => kids.get(key) ?? []
   const descendants = (key: string): Issue[] => children(key).flatMap((child) => [child, ...descendants(child.key)])
-  const hasOpenBelow = (key: string): boolean => descendants(key).some((d) => d.category !== 'done')
   return {
     byKey,
     roots,
@@ -273,10 +274,12 @@ export function buildTree(issues: Issue[], showClosed: boolean): Tree {
       }
       return chain
     },
+    match,
     visible: (issue) => {
-      if (issue.virtual) return 'show'
-      if (issue.category !== 'done' || showClosed) return 'show'
-      return hasOpenBelow(issue.key) ? 'dim' : 'hide'
+      if (!match) return 'show'
+      if (!issue.virtual && match(issue)) return 'show'
+      if (!descendants(issue.key).some((d) => !d.virtual && match(d))) return 'hide'
+      return issue.virtual ? 'show' : 'dim'
     },
   }
 }

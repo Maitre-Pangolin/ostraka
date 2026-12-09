@@ -42,7 +42,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 export function SidePanel({ issueKey, onOpen, onClose }: { issueKey: string; onOpen: (key: string) => void; onClose: () => void }) {
   const { issues, comment } = useLeadStore()
-  const tree = useMemo(() => buildTree(issues, true), [issues])
+  const tree = useMemo(() => buildTree(issues), [issues])
   const issue = tree.byKey.get(issueKey)
   const [draft, setDraft] = useState('')
   const [copied, setCopied] = useState(false)

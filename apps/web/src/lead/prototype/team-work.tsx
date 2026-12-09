@@ -3,19 +3,24 @@
 import { cn } from '@/lib/utils'
 import { ACTIVE_SPRINT, FUTURE_SPRINTS, type Category, type Issue, type Tree } from './data'
 
+/** Work items: below Epics and above Sub-tasks (Stories, Tasks, Bugs). */
+const work = (items: Issue[]) => items.filter((i) => i.level === 0)
+
 const ORDER: Record<Category, number> = { indeterminate: 0, new: 1, done: 2 }
 
 export type MemberWork = {
   sprint: Issue[]
   upcoming: { name: string; items: Issue[] }[]
-  counts: { todo: number; doing: number; done: number; upcoming: number }
+  counts: { todo: number; doing: number; done: number; upcoming: number; openSubtasks: number }
 }
 
-export function memberWork(tree: Tree, assignee: string | undefined, showClosed: boolean): MemberWork {
+/** Counts are of work items only (Stories, Tasks, Bugs: level 0), whatever the filter; the lists follow the filter. */
+export function memberWork(tree: Tree, assignee: string | undefined): MemberWork {
   const mine = [...tree.byKey.values()].filter((i) => !i.virtual && i.level <= 0 && i.assignee === assignee)
   const sprintAll = mine.filter((i) => i.sprint === ACTIVE_SPRINT).sort((a, b) => ORDER[a.category] - ORDER[b.category] || a.rank - b.rank)
-  const sprint = showClosed ? sprintAll : sprintAll.filter((i) => i.category !== 'done')
-  const later = mine.filter((i) => i.sprint !== ACTIVE_SPRINT && i.category !== 'done').sort((a, b) => a.rank - b.rank)
+  const sprint = tree.match ? sprintAll.filter(tree.match) : sprintAll
+  const laterAll = mine.filter((i) => i.sprint !== ACTIVE_SPRINT && i.category !== 'done').sort((a, b) => a.rank - b.rank)
+  const later = tree.match ? laterAll.filter(tree.match) : laterAll
   const upcoming = [...FUTURE_SPRINTS.map((name) => ({ name, items: later.filter((i) => i.sprint === name) })), { name: 'Backlog', items: later.filter((i) => !i.sprint) }].filter(
     (group) => group.items.length,
   )
@@ -23,10 +28,11 @@ export function memberWork(tree: Tree, assignee: string | undefined, showClosed:
     sprint,
     upcoming,
     counts: {
-      todo: sprintAll.filter((i) => i.category === 'new').length,
-      doing: sprintAll.filter((i) => i.category === 'indeterminate').length,
-      done: sprintAll.filter((i) => i.category === 'done').length,
-      upcoming: later.length,
+      todo: work(sprintAll).filter((i) => i.category === 'new').length,
+      doing: work(sprintAll).filter((i) => i.category === 'indeterminate').length,
+      done: work(sprintAll).filter((i) => i.category === 'done').length,
+      upcoming: work(laterAll).length,
+      openSubtasks: sprintAll.filter((i) => i.level === -1 && i.category !== 'done').length,
     },
   }
 }

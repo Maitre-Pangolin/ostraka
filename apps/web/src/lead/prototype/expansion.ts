@@ -33,6 +33,13 @@ export function useExpansion(tree: Tree, initialDepth: Level = 1) {
         }
         return next
       }),
+    collapseAll: () => setExpanded(new Set()),
+    /** Opens every node with a filter match somewhere under it. */
+    revealMatches: () => {
+      const match = tree.match
+      if (!match) return
+      setExpanded(new Set(all().filter((i) => tree.descendants(i.key).some((d) => !d.virtual && match(d))).map((i) => i.key)))
+    },
     collapseSubtree: (key: string) =>
       setExpanded((set) => {
         const next = new Set(set)
