@@ -1,7 +1,6 @@
 // PROTOTYPE (#65), throwaway. Team, "Grouped by Epic": one horizon at a time (Active sprint | Upcoming), switched at
-// the top. Each member is a section with their remaining count and their work items per status (a column each,
-// labelled once at the top), their work under it grouped by Epic, foldable; Upcoming groups by future sprint, then
-// Backlog, then Epic.
+// the top, the team's sprint breakdown by status beside it. Each member is a section with their remaining count, their
+// work under it grouped by Epic, foldable; Upcoming groups by future sprint, then Backlog, then Epic.
 import { ChevronRight, Zap } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -27,86 +26,57 @@ export type TeamView = ReturnType<typeof useTeamView>
 
 type Props = { tree: Tree; openKey?: string; onOpen: (key: string) => void }
 
-/** Chevron, avatar, name, remaining, then one column per status from `@2xl` (one inline strip of counts below). */
-const COLUMNS = 'grid-cols-[auto_auto_1fr_auto] @md:grid-cols-[auto_auto_1fr_auto_auto] @2xl:grid-cols-[0.875rem_1.75rem_1fr_6.5rem_repeat(5,4.25rem)]'
-
 export function Team({ tree, openKey, onOpen, view }: Props & { view: TeamView }) {
   const { horizon, setHorizon, folded, setFolded } = view
   const members = [...TEAM.map((m) => ({ id: m.id as string | undefined, name: m.name })), { id: undefined, name: 'Unassigned' }]
   const works = members.map((m) => ({ ...m, work: memberWork(tree, m.id) }))
-  const remaining = works.reduce((sum, { work }) => sum + work.counts.remaining, 0)
   const upcoming = works.reduce((sum, { work }) => sum + work.counts.upcoming, 0)
   const teamByStatus = (status: string) => works.reduce((sum, { work }) => sum + (work.counts.byStatus[status] ?? 0), 0)
   const toggle = (name: string) => setFolded((set) => (set.has(name) ? new Set([...set].filter((n) => n !== name)) : new Set([...set, name])))
   return (
     <div className="flex flex-col">
-      <div className="bg-background sticky top-0 z-10 border-b text-xs">
-        <div className="flex items-center gap-2 px-3 py-1.5">
-          <div role="group" aria-label="Horizon" className="bg-muted flex rounded-lg p-0.5">
-            {(['sprint', 'upcoming'] as const).map((h) => (
-              <button key={h} type="button" aria-pressed={horizon === h} className={cn('rounded-md px-2 py-0.5 whitespace-nowrap', horizon === h && 'bg-background shadow-xs')} onClick={() => setHorizon(h)}>
-                {h === 'sprint' ? `${ACTIVE_SPRINT} · ${SPRINT_DAYS_LEFT}d left · ${remaining} remaining` : `Upcoming · ${upcoming}`}
-              </button>
-            ))}
-          </div>
-          <span className="flex-1" />
-          <Button variant="ghost" size="xs" onClick={() => setFolded(folded.size ? new Set() : new Set(members.map((m) => m.name)))}>
-            {folded.size ? 'Expand all' : 'Collapse all'}
-          </Button>
+      <div className="bg-background sticky top-0 z-10 flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-3 py-1.5 text-xs">
+        <div role="group" aria-label="Horizon" className="bg-muted flex rounded-lg p-0.5">
+          {(['sprint', 'upcoming'] as const).map((h) => (
+            <button key={h} type="button" aria-pressed={horizon === h} className={cn('rounded-md px-2 py-0.5 whitespace-nowrap', horizon === h && 'bg-background shadow-xs')} onClick={() => setHorizon(h)}>
+              {h === 'sprint' ? `${ACTIVE_SPRINT} · ${SPRINT_DAYS_LEFT}d left` : `Upcoming · ${upcoming}`}
+            </button>
+          ))}
         </div>
         {horizon === 'sprint' && (
-          // Column labels, with the team's total under each: the counts in every member's header line up with them.
-          <div className={cn('text-muted-foreground hidden items-end gap-2 px-3 pb-1 @2xl:grid', COLUMNS)}>
-            <span className="col-span-3" />
-            <span className="text-right" title="Stories, Tasks and Bugs not done">Remaining</span>
+          // The team's Stories, Tasks and Bugs in the sprint, by status in workflow order.
+          <span aria-label="Sprint by status" className="flex flex-wrap items-center gap-x-2.5 whitespace-nowrap">
             {SPRINT_STATUSES.map((status) => (
-              <span key={status} className="flex flex-col items-center leading-tight whitespace-nowrap" title={`${teamByStatus(status)} ${status} across the team`}>
-                <span className="inline-flex items-center gap-1">
-                  <span className={cn('size-2 rounded-sm', STATUS_COLOUR[status])} />
-                  {status}
-                </span>
-                <span className="tabular-nums opacity-70">{teamByStatus(status)}</span>
+              <span key={status} className="inline-flex items-center gap-1">
+                <span className={cn('size-2 rounded-sm', STATUS_COLOUR[status])} />
+                <span className="text-muted-foreground">{status}</span>
+                <strong className="tabular-nums">{teamByStatus(status)}</strong>
               </span>
             ))}
-          </div>
+          </span>
         )}
+        <span className="flex-1" />
+        <Button variant="ghost" size="xs" onClick={() => setFolded(folded.size ? new Set() : new Set(members.map((m) => m.name)))}>
+          {folded.size ? 'Expand all' : 'Collapse all'}
+        </Button>
       </div>
       {works.map(({ id, name, work }) => {
         const isFolded = folded.has(name)
         return (
           <section key={name} aria-label={name} className="border-b">
-            <button type="button" aria-expanded={!isFolded} className={cn('hover:bg-muted/50 grid w-full items-center gap-2 px-3 py-2 text-left', COLUMNS)} onClick={() => toggle(name)}>
-              <ChevronRight className={cn('text-muted-foreground size-3.5 transition-transform', !isFolded && 'rotate-90')} />
+            <button type="button" aria-expanded={!isFolded} className="hover:bg-muted/50 flex w-full items-center gap-2 px-3 py-2 text-left" onClick={() => toggle(name)}>
+              <ChevronRight className="text-muted-foreground size-3.5 shrink-0 transition-transform data-open:rotate-90" data-open={!isFolded || undefined} />
               <Avatar id={id} size="md" />
               <span className="truncate text-sm font-medium">{name}</span>
-              <span className="text-right text-sm tabular-nums" title="Stories, Tasks and Bugs not done">
-                <strong>{horizon === 'sprint' ? work.counts.remaining : work.counts.upcoming}</strong>
-                <span className="text-muted-foreground text-xs"> {horizon === 'sprint' ? 'remaining' : 'upcoming'}</span>
+              <span className="text-muted-foreground shrink-0 text-xs tabular-nums" title="Stories, Tasks and Bugs not done">
+                · {horizon === 'sprint' ? work.counts.remaining : work.counts.upcoming} {horizon === 'sprint' ? 'remaining' : 'upcoming'}
                 {horizon === 'sprint' && work.counts.openSubtasks > 0 && (
-                  <span className="text-muted-foreground block text-[0.7rem] leading-3" title="Open Sub-tasks assigned to them, not counted in remaining">
+                  <span title="Open Sub-tasks assigned to them, not counted in remaining">
+                    {' '}
                     + {work.counts.openSubtasks} sub-task{work.counts.openSubtasks > 1 ? 's' : ''}
                   </span>
                 )}
               </span>
-              {horizon === 'sprint' ? (
-                <>
-                  {/* Narrower: the counts inline, each with its status in the tooltip. */}
-                  <span className="hidden items-center gap-2.5 text-xs tabular-nums @md:flex @2xl:hidden">
-                    {SPRINT_STATUSES.map((status) => (
-                      <Count key={status} status={status} n={work.counts.byStatus[status] ?? 0} />
-                    ))}
-                  </span>
-                  {SPRINT_STATUSES.map((status) => (
-                    <span key={status} className="hidden justify-center text-sm @2xl:flex">
-                      <Count status={status} n={work.counts.byStatus[status] ?? 0} />
-                    </span>
-                  ))}
-                </>
-              ) : (
-                <span className="text-muted-foreground hidden truncate text-xs @md:block @2xl:col-span-5">
-                  {work.upcoming.map((g) => `${g.name.replace('SNG ', '')} ${g.items.length}`).join(' · ')}
-                </span>
-              )}
             </button>
             {!isFolded && (
               <div className="pb-2">
@@ -134,16 +104,6 @@ export function Team({ tree, openKey, onOpen, view }: Props & { view: TeamView }
         )
       })}
     </div>
-  )
-}
-
-/** A count in its status colour; none shows as a faint dash so the numbers that matter stand out. */
-function Count({ status, n }: { status: string; n: number }) {
-  return (
-    <span className={cn('inline-flex items-center gap-1 tabular-nums', !n && 'text-muted-foreground/50')} title={`${n} ${status}`}>
-      <span className={cn('size-2 rounded-sm', STATUS_COLOUR[status], !n && 'opacity-30')} />
-      {n || '–'}
-    </span>
   )
 }
 
