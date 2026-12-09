@@ -96,7 +96,7 @@ function Rows({ issue, depth, tree, ex, openKey, onOpen }: Props & { issue: Issu
           <StatusPicker issue={issue} />
         </span>
         <span className="hidden min-w-0 @md:block">
-          <MrChips mrs={issue.mrs} compact />
+          <MrChips mrs={issue.mrs} />
         </span>
         <span className="hidden min-w-0 text-xs @md:block">
           <AssigneePicker issue={issue} showName="wide" />

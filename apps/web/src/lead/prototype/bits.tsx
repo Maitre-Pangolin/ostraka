@@ -174,8 +174,8 @@ const mrState = (mr: MergeRequest) => (mr.state === 'opened' && mr.draft ? 'draf
 /** Open MRs first, then drafts, merged, closed. */
 const MR_ORDER = { opened: 0, draft: 1, merged: 2, closed: 3 }
 
-/** One MR as a link to its page: icon, `!iid`, and (unless compact) its state in words. */
-export function MrChip({ mr, compact }: { mr: MergeRequest; compact?: boolean }) {
+/** One MR as a link to its page: its state's icon and colour, and `!iid`; the state in words is in the tooltip. */
+export function MrChip({ mr }: { mr: MergeRequest }) {
   const state = MR_STATE[mrState(mr)]
   const Icon = state.icon
   const iid = mr.ref.slice(mr.ref.indexOf('!'))
@@ -190,19 +190,18 @@ export function MrChip({ mr, compact }: { mr: MergeRequest; compact?: boolean })
     >
       <Icon className="size-3" />
       {iid}
-      {!compact && <span className="font-sans">{state.label}</span>}
     </a>
   )
 }
 
 /** An item's MRs in a row: the most telling one (open before merged), then `+n` carrying the rest. */
-export function MrChips({ mrs, compact }: { mrs: MergeRequest[]; compact?: boolean }) {
+export function MrChips({ mrs }: { mrs: MergeRequest[] }) {
   if (!mrs.length) return null
   const sorted = mrs.toSorted((a, b) => MR_ORDER[mrState(a)] - MR_ORDER[mrState(b)])
   const [first, ...rest] = sorted
   return (
     <span className="inline-flex shrink-0 items-center gap-1">
-      <MrChip mr={first} compact={compact} />
+      <MrChip mr={first} />
       {rest.length > 0 && (
         <span className="text-muted-foreground text-[0.7rem]" title={rest.map((mr) => `${mrState(mr)} ${mr.ref}`).join('\n')}>
           +{rest.length}
