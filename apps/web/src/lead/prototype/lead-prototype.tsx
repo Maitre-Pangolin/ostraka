@@ -1,5 +1,5 @@
-// PROTOTYPE (#65), throwaway, never merged. Two variants per tab of the Lead section, on `/lead`, switched with
-// `?v=A|B` from the floating bar (← → keys). Made-up data in memory; edits only change that copy.
+// PROTOTYPE (#65), throwaway, never merged. The Lead section on `/lead`: Tree (one design), and Team in two variants
+// switched with `?v=A|B` from the floating bar (← → keys). Made-up data in memory; edits only change that copy.
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -8,10 +8,8 @@ import { cn } from '@/lib/utils'
 import { buildTree, LeadStore, useLeadStore } from './data'
 import { FilterBar, GROUPS, matcher, parseFilter, type Filter } from './filter'
 import { SidePanel } from './side-panel'
-import { TEAM_A_NAME, TeamA } from './team-a'
-import { TEAM_B_NAME, TeamB } from './team-b'
+import { TEAM_NAMES, Team } from './team'
 import { TREE_A_NAME, TreeA } from './tree-a'
-import { TREE_B_NAME, TreeB } from './tree-b'
 
 export type LeadSearch = Filter & { tab?: 'team'; v?: 'B'; open?: string }
 
@@ -24,7 +22,6 @@ export function parseLeadSearch(search: Record<string, unknown>): LeadSearch {
   }
 }
 
-const NAMES = { tree: { A: TREE_A_NAME, B: TREE_B_NAME }, team: { A: TEAM_A_NAME, B: TEAM_B_NAME } }
 
 export function LeadPrototype() {
   return (
@@ -66,7 +63,7 @@ function LeadView() {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement
       if (target.closest('input, textarea, [contenteditable], [role=separator]')) return
-      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') set({ v: variant === 'A' ? 'B' : 'A' })
+      if (tab === 'team' && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) set({ v: variant === 'A' ? 'B' : 'A' })
       if (event.key === 'Escape' && search.open) set({ open: undefined })
     }
     window.addEventListener('keydown', onKey)
@@ -95,10 +92,8 @@ function LeadView() {
       </div>
       <div ref={split} className="relative flex min-h-0 flex-1">
         <div className="@container min-w-0 flex-1 overflow-y-auto">
-          {tab === 'tree' && variant === 'A' && <TreeA tree={tree} openKey={search.open} onOpen={open} />}
-          {tab === 'tree' && variant === 'B' && <TreeB tree={tree} openKey={search.open} onOpen={open} />}
-          {tab === 'team' && variant === 'A' && <TeamA tree={tree} openKey={search.open} onOpen={open} />}
-          {tab === 'team' && variant === 'B' && <TeamB tree={tree} openKey={search.open} onOpen={open} />}
+          {tab === 'tree' && <TreeA tree={tree} openKey={search.open} onOpen={open} />}
+          {tab === 'team' && <Team grouping={variant === 'A' ? 'flat' : 'epic'} tree={tree} openKey={search.open} onOpen={open} />}
         </div>
         {search.open && <Separator width={width} onWidth={setWidth} split={split} />}
         {search.open && (
@@ -107,25 +102,33 @@ function LeadView() {
           </div>
         )}
       </div>
-      <Switcher label={`${tab === 'tree' ? 'Tree' : 'Team'} ${variant} · ${NAMES[tab][variant]}`} onStep={() => set({ v: variant === 'A' ? 'B' : 'A' })} lastChange={lastChange} />
+      <Switcher
+        label={tab === 'tree' ? `Tree · ${TREE_A_NAME}` : `Team ${variant} · ${TEAM_NAMES[variant]}`}
+        onStep={tab === 'team' ? () => set({ v: variant === 'A' ? 'B' : 'A' }) : undefined}
+        lastChange={lastChange}
+      />
     </div>
   )
 }
 
 /** The prototype's own bar, not part of any design: flips variants, and shows the last in-memory edit. */
-function Switcher({ label, onStep, lastChange }: { label: string; onStep: () => void; lastChange?: string }) {
+function Switcher({ label, onStep, lastChange }: { label: string; onStep?: () => void; lastChange?: string }) {
   if (!import.meta.env.DEV) return null
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex flex-col items-center gap-1">
       {lastChange && <p className="bg-foreground/80 text-background rounded-full px-3 py-0.5 font-mono text-[0.7rem]">{lastChange}</p>}
       <div className="bg-foreground text-background pointer-events-auto flex items-center gap-1 rounded-full px-1.5 py-1 text-xs shadow-lg">
-        <button type="button" aria-label="Previous variant" className="hover:bg-background/20 rounded-full p-1" onClick={onStep}>
-          <ChevronLeft className="size-3.5" />
-        </button>
+        {onStep && (
+          <button type="button" aria-label="Previous variant" className="hover:bg-background/20 rounded-full p-1" onClick={onStep}>
+            <ChevronLeft className="size-3.5" />
+          </button>
+        )}
         <span className="px-2 font-medium">PROTOTYPE · {label}</span>
-        <button type="button" aria-label="Next variant" className="hover:bg-background/20 rounded-full p-1" onClick={onStep}>
-          <ChevronRight className="size-3.5" />
-        </button>
+        {onStep && (
+          <button type="button" aria-label="Next variant" className="hover:bg-background/20 rounded-full p-1" onClick={onStep}>
+            <ChevronRight className="size-3.5" />
+          </button>
+        )}
       </div>
     </div>
   )

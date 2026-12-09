@@ -38,7 +38,8 @@ export function memberWork(tree: Tree, assignee: string | undefined): MemberWork
 }
 
 /** The Epic (and RMI) an item belongs to, as a small muted label; a Sub-task names its Story too. */
-export function Context({ tree, issue, className }: { tree: Tree; issue: Issue; className?: string }) {
+/** `compact`: the Epic alone (a Sub-task's Story after it), the full chain in the tooltip. */
+export function Context({ tree, issue, className, compact }: { tree: Tree; issue: Issue; className?: string; compact?: boolean }) {
   const chain = tree.ancestors(issue.key).filter((a) => !a.virtual)
   const epic = chain.find((a) => a.level === 1)
   const rmi = chain.find((a) => a.level === 2)
@@ -46,7 +47,7 @@ export function Context({ tree, issue, className }: { tree: Tree; issue: Issue; 
   if (!epic && !story) return <span className={cn('text-muted-foreground truncate text-xs italic', className)}>No Epic</span>
   return (
     <span className={cn('text-muted-foreground min-w-0 truncate text-xs', className)} title={[rmi?.summary, epic?.summary, story?.summary].filter(Boolean).join(' › ')}>
-      {rmi && <span className="text-tag-6">{rmi.summary.split(' ').slice(0, 3).join(' ')} › </span>}
+      {rmi && !compact && <span className="text-tag-6">{rmi.summary.split(' ').slice(0, 3).join(' ')} › </span>}
       {epic?.summary}
       {story && ` › ${story.summary}`}
     </span>

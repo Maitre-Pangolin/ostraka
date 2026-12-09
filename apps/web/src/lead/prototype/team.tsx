@@ -1,7 +1,8 @@
-// PROTOTYPE (#65), throwaway. Team B, "Stacked load": one horizon at a time (Active sprint | Upcoming), switched at the
-// top. Each member is a section with a load bar (to do / doing / done) and their items as table rows under it,
-// foldable; Upcoming groups rows by future sprint, then Backlog.
-import { ChevronRight } from 'lucide-react'
+// PROTOTYPE (#65), throwaway. Team, "Stacked load": one horizon at a time (Active sprint | Upcoming), switched at the
+// top. Each member is a section with their remaining count and load bar, their items under it, foldable; Upcoming
+// groups by future sprint, then Backlog. Two variants: flat rows with a short Epic label (A), or rows grouped under
+// their Epic (B).
+import { ChevronRight, Zap } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -9,11 +10,13 @@ import { Avatar, PriorityPicker, StatusPicker, TypeIcon } from './bits'
 import { ACTIVE_SPRINT, SPRINT_DAYS_LEFT, TEAM, type Issue, type Tree } from './data'
 import { Context, memberWork, type MemberWork } from './team-work'
 
-export const TEAM_B_NAME = 'Stacked load'
+export const TEAM_NAMES = { A: 'Flat rows', B: 'Grouped by Epic' } as const
+export type Grouping = 'flat' | 'epic'
 
 type Props = { tree: Tree; openKey?: string; onOpen: (key: string) => void }
+type ItemsProps = Props & { items: Issue[]; grouping: Grouping }
 
-export function TeamB({ tree, openKey, onOpen }: Props) {
+export function Team({ tree, openKey, onOpen, grouping }: Props & { grouping: Grouping }) {
   const [horizon, setHorizon] = useState<'sprint' | 'upcoming'>('sprint')
   const [folded, setFolded] = useState<Set<string>>(new Set())
   const members = [...TEAM.map((m) => ({ id: m.id as string | undefined, name: m.name })), { id: undefined, name: 'Unassigned' }]
@@ -74,7 +77,7 @@ export function TeamB({ tree, openKey, onOpen }: Props) {
               <div className="pb-2">
                 {horizon === 'sprint' ? (
                   work.sprint.length ? (
-                    work.sprint.map((item) => <Row key={item.key} item={item} tree={tree} open={openKey === item.key} onOpen={onOpen} />)
+                    <Items items={work.sprint} grouping={grouping} tree={tree} openKey={openKey} onOpen={onOpen} />
                   ) : (
                     <p className="text-muted-foreground px-10 text-xs">Nothing in this sprint.</p>
                   )
@@ -84,9 +87,7 @@ export function TeamB({ tree, openKey, onOpen }: Props) {
                       <p className="text-muted-foreground px-10 pt-1 text-xs font-medium">
                         {group.name} · {group.items.length}
                       </p>
-                      {group.items.map((item) => (
-                        <Row key={item.key} item={item} tree={tree} open={openKey === item.key} onOpen={onOpen} />
-                      ))}
+                      <Items items={group.items} grouping={grouping} tree={tree} openKey={openKey} onOpen={onOpen} />
                     </div>
                   ))
                 ) : (
@@ -144,24 +145,77 @@ function LoadBar({ work, max }: { work: MemberWork; max: number }) {
   )
 }
 
-function Row({ item, tree, open, onOpen }: { item: Issue; tree: Tree; open: boolean; onOpen: (key: string) => void }) {
+function Items({ items, grouping, tree, openKey, onOpen }: ItemsProps) {
+  if (grouping === 'flat') return items.map((item) => <Row key={item.key} item={item} tree={tree} open={openKey === item.key} onOpen={onOpen} showContext />)
+  const epicOf = (item: Issue) => tree.ancestors(item.key).find((a) => a.level === 1 && !a.virtual)
+  const groups = new Map<string, { epic?: Issue; items: Issue[] }>()
+  for (const item of items) {
+    const epic = epicOf(item)
+    const key = epic?.key ?? 'none'
+    groups.set(key, { epic, items: [...(groups.get(key)?.items ?? []), item] })
+  }
+  const ordered = [...groups.values()].sort((a, b) => (a.epic?.rank ?? Infinity) - (b.epic?.rank ?? Infinity))
+  return ordered.map(({ epic, items: inEpic }) => {
+    const rmi = epic && tree.ancestors(epic.key).find((a) => a.level === 2 && !a.virtual)
+    const left = inEpic.filter((i) => i.level === 0 && i.category !== 'done').length
+    return (
+      <div key={epic?.key ?? 'none'} className="mt-1 first:mt-0">
+        <div className="flex min-w-0 items-center gap-1.5 py-0.5 pr-3 pl-10 text-xs">
+          <Zap className={cn('size-3 shrink-0', epic ? 'text-tag-6' : 'text-muted-foreground')} />
+          {epic ? (
+            <button type="button" className="min-w-0 truncate font-medium outline-none hover:underline focus-visible:underline" title={epic.key} onClick={() => onOpen(epic.key)}>
+              {epic.summary}
+            </button>
+          ) : (
+            <span className="text-muted-foreground italic">No Epic</span>
+          )}
+          {rmi && <span className="text-muted-foreground hidden min-w-0 truncate @2xl:inline">· {rmi.summary}</span>}
+          <span className="flex-1" />
+          <span className="text-muted-foreground shrink-0 tabular-nums">{left} remaining</span>
+        </div>
+        <div className="border-border ml-11 border-l">
+          {inEpic.map((item) => (
+            <Row key={item.key} item={item} tree={tree} open={openKey === item.key} onOpen={onOpen} indent="pl-3" />
+          ))}
+        </div>
+      </div>
+    )
+  })
+}
+
+/** Status and priority lead the row, so what matters scans down one edge; a short Epic label ends it (flat only). */
+function Row({ item, tree, open, onOpen, showContext, indent = 'pl-10' }: { item: Issue; tree: Tree; open: boolean; onOpen: (key: string) => void; showContext?: boolean; indent?: string }) {
+  const story = item.level === -1 ? tree.byKey.get(item.parent ?? '') : undefined
   return (
-    <div className={cn('hover:bg-muted/50 grid grid-cols-[auto_1fr_auto] items-center gap-2 py-0.5 pr-3 pl-10 text-sm @3xl:grid-cols-[7.5rem_auto_1fr_16rem_auto]', item.category === 'done' && 'opacity-60', open && 'bg-primary/8')}>
-      <span className="hidden text-xs @3xl:block">
+    <div
+      className={cn(
+        'hover:bg-muted/50 grid items-center gap-2 py-0.5 pr-3 text-sm',
+        showContext ? 'grid-cols-[auto_auto_1fr] @3xl:grid-cols-[7rem_auto_auto_1fr_11rem]' : 'grid-cols-[auto_auto_1fr] @3xl:grid-cols-[7rem_auto_auto_1fr]',
+        indent,
+        item.category === 'done' && 'opacity-60',
+        open && 'bg-primary/8',
+      )}
+    >
+      <span className="hidden min-w-0 text-xs @3xl:block">
         <StatusPicker issue={item} />
       </span>
-      <span className="flex items-center gap-1.5">
+      <span className="flex items-center gap-0.5">
         <span className="@3xl:hidden">
           <StatusPicker issue={item} compact />
         </span>
+        <PriorityPicker issue={item} />
+      </span>
+      <span className="flex items-center gap-1.5">
         <TypeIcon issue={item} />
         <span className="text-muted-foreground hidden font-mono text-xs @md:inline">{item.key}</span>
       </span>
-      <button type="button" className={cn('min-w-0 truncate text-left outline-none hover:underline focus-visible:underline', item.category === 'done' && 'line-through')} onClick={() => onOpen(item.key)}>
-        {item.summary}
-      </button>
-      <Context tree={tree} issue={item} className="hidden @3xl:block" />
-      <PriorityPicker issue={item} />
+      <span className="flex min-w-0 items-baseline gap-1.5">
+        <button type="button" className={cn('min-w-0 truncate text-left outline-none hover:underline focus-visible:underline', item.category === 'done' && 'line-through')} onClick={() => onOpen(item.key)}>
+          {item.summary}
+        </button>
+        {story && !showContext && <span className="text-muted-foreground hidden shrink-[2] truncate text-xs @2xl:inline">↳ {story.summary}</span>}
+      </span>
+      {showContext && <Context tree={tree} issue={item} compact className="hidden @3xl:block" />}
     </div>
   )
 }

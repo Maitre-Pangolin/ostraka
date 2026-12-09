@@ -55,17 +55,23 @@ export function SidePanel({ issueKey, onOpen, onClose }: { issueKey: string; onO
   return (
     <aside aria-label={`${issue.key} details`} className="bg-background flex h-full min-w-0 flex-col">
       <header className="flex items-center gap-1 border-b px-3 py-1.5">
-        <nav aria-label="Parents" className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden text-xs whitespace-nowrap">
+        <nav aria-label="Parents" className="@container/crumbs flex min-w-0 flex-1 items-center gap-1 text-xs whitespace-nowrap">
           {tree.ancestors(issue.key).filter((a) => !a.virtual).map((a) => (
-            <span key={a.key} className="flex min-w-0 items-center gap-1">
-              <button type="button" className="hover:text-foreground text-muted-foreground flex min-w-0 items-center gap-1 rounded px-0.5 hover:underline" title={a.summary} onClick={() => onOpen(a.key)}>
+            <span key={a.key} className="flex min-w-0 shrink items-center gap-1">
+              <button
+                type="button"
+                className="hover:text-foreground text-muted-foreground flex min-w-0 items-center gap-1 overflow-hidden rounded px-0.5 hover:underline"
+                title={`${a.key} · ${a.summary}`}
+                onClick={() => onOpen(a.key)}
+              >
                 <TypeIcon issue={a} />
-                {a.key}
+                {/* Narrow panel: parents are icons only, their key and title in the tooltip. */}
+                <span className="hidden truncate @[16rem]/crumbs:inline">{a.key}</span>
               </button>
               <ChevronRight className="text-muted-foreground size-3 shrink-0" />
             </span>
           ))}
-          <span className="flex items-center gap-1 font-medium">
+          <span className="flex shrink-0 items-center gap-1 font-medium">
             <TypeIcon issue={issue} />
             {issue.key}
           </span>
@@ -83,7 +89,7 @@ export function SidePanel({ issueKey, onOpen, onClose }: { issueKey: string; onO
         >
           {copied ? <Check /> : <Copy />}
         </Button>
-        <Button variant="ghost" size="icon-xs" aria-label="Open in Jira" title="Open in Jira" render={<a href={jiraUrl(issue.key)} target="_blank" rel="noreferrer" />}>
+        <Button variant="ghost" size="icon-xs" aria-label="Open in Jira" title="Open in Jira" nativeButton={false} render={<a href={jiraUrl(issue.key)} target="_blank" rel="noreferrer" />}>
           <ExternalLink />
         </Button>
         <Button variant="ghost" size="icon-xs" aria-label="Close" title="Close" onClick={onClose}>
