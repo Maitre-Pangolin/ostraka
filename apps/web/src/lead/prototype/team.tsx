@@ -4,7 +4,7 @@
 import { ChevronRight, Zap } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { Avatar, MrChips, PriorityPicker, STATUS_COLOUR, StatusPicker, TypeIcon } from './bits'
+import { Avatar, MrChips, PriorityPicker, StatusPicker, statusColour, TypeIcon } from './bits'
 import { ACTIVE_SPRINT, SPRINT_DAYS_LEFT, TEAM, type Issue, type Tree } from './data'
 import { SET_CODEC, useStored } from './stored'
 import { memberWork, SPRINT_STATUSES } from './team-work'
@@ -48,7 +48,7 @@ export function Team({ tree, openKey, onOpen, view }: Props & { view: TeamView }
           <span aria-label="Sprint by status" className="flex flex-wrap items-center gap-x-2.5 whitespace-nowrap">
             {SPRINT_STATUSES.map((status) => (
               <span key={status} className="inline-flex items-center gap-1">
-                <span className={cn('size-2 rounded-sm', STATUS_COLOUR[status])} />
+                <span className={cn('size-2 rounded-sm', statusColour(status))} />
                 <span className="text-muted-foreground">{status}</span>
                 <strong className="tabular-nums">{teamByStatus(status)}</strong>
               </span>

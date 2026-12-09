@@ -62,21 +62,25 @@ const WORKFLOWS: Record<'rmi' | 'epic' | 'work', [string, Category][]> = {
     ['In Progress', 'indeterminate'],
     ['Done', 'done'],
   ],
+  // Backlog: not planned yet, so never in the active sprint. Blocked can be entered from, and left to, any status.
   work: [
+    ['Backlog', 'new'],
     ['To Do', 'new'],
     ['In Progress', 'indeterminate'],
     ['In Review', 'indeterminate'],
-    ['QA', 'indeterminate'],
+    ['Blocked', 'indeterminate'],
     ['Done', 'done'],
   ],
 }
 const workflowOf = (issue: Issue) => (issue.level === 2 ? WORKFLOWS.rmi : issue.level === 1 ? WORKFLOWS.epic : WORKFLOWS.work)
 
-/** The transitions Jira would offer from an issue's status: back one, forward one, and Done. */
+/** The transitions Jira would offer from an issue's status: RMIs and Epics back one, forward one and Done; work items
+ *  any other status (Backlog only outside the active sprint). */
 export function transitions(issue: Issue): { name: string; to: string; category: Category }[] {
   const flow = workflowOf(issue)
   const at = flow.findIndex(([status]) => status === issue.status)
-  const targets = new Set<number>([at - 1, at + 1, flow.length - 1].filter((i) => i >= 0 && i < flow.length && i !== at))
+  const steps = issue.level > 0 ? [at - 1, at + 1, flow.length - 1] : flow.map((_, i) => i).filter((i) => !(flow[i][0] === 'Backlog' && issue.sprint === ACTIVE_SPRINT))
+  const targets = new Set<number>(steps.filter((i) => i >= 0 && i < flow.length && i !== at))
   return [...targets].map((i) => ({ name: i < at ? `Back to ${flow[i][0]}` : `Move to ${flow[i][0]}`, to: flow[i][0], category: flow[i][1] }))
 }
 
@@ -124,8 +128,9 @@ function statusFor(issue: Pick<Issue, 'level'>, weights: [number, number, number
   const flow = issue.level === 2 ? WORKFLOWS.rmi : issue.level === 1 ? WORKFLOWS.epic : WORKFLOWS.work
   const r = rand()
   if (r < weights[0]) return flow[flow.length - 1]
-  if (r < weights[0] + weights[1]) return pick(flow.filter(([, c]) => c === 'indeterminate'))
-  return flow[0]
+  // In flight: mostly In Progress, some In Review, a few Blocked.
+  if (r < weights[0] + weights[1]) return issue.level > 0 ? pick(flow.filter(([, c]) => c === 'indeterminate')) : pick([flow[2], flow[2], flow[2], flow[3], flow[3], flow[4]])
+  return issue.level > 0 ? flow[0] : flow[1]
 }
 
 function generate(): Issue[] {
@@ -152,13 +157,24 @@ function generate(): Issue[] {
     issues.push(issue)
     return issue
   }
+  // Work in flight is in the active sprint; unstarted work is there, in a future sprint, or in the backlog.
   const sprintFor = (category: Category) =>
-    category === 'done' ? (rand() < 0.6 ? ACTIVE_SPRINT : undefined) : rand() < 0.55 ? ACTIVE_SPRINT : rand() < 0.6 ? pick(FUTURE_SPRINTS) : undefined
+    category === 'done'
+      ? rand() < 0.6
+        ? ACTIVE_SPRINT
+        : undefined
+      : category === 'indeterminate' || rand() < 0.4
+        ? ACTIVE_SPRINT
+        : rand() < 0.6
+          ? pick(FUTURE_SPRINTS)
+          : undefined
 
   const addWork = (parent: string | undefined, weights: [number, number, number]) => {
     const type: IssueType = pick(['Story', 'Story', 'Story', 'Task', 'Bug'])
     const work = add({ summary: pick(WORK), level: 0, type, assignee: pick(assignees), priority: pick(PRIORITIES), parent }, weights)
     work.sprint = sprintFor(work.category)
+    // Not planned yet: most unstarted work outside a sprint is still in Backlog.
+    if (!work.sprint && work.status === 'To Do' && rand() < 0.7) work.status = 'Backlog'
     const subs = rand() < 0.4 ? 1 + Math.floor(rand() * 3) : 0
     for (let s = 0; s < subs; s++) {
       const sub = add(
@@ -166,6 +182,8 @@ function generate(): Issue[] {
         work.category === 'done' ? [1, 0, 0] : [0.35, 0.3, 0.35],
       )
       sub.sprint = work.sprint
+      // Outside the active sprint nothing has started: an open sub-task waits like its Story.
+      if (work.sprint !== ACTIVE_SPRINT && sub.category !== 'done') Object.assign(sub, { status: work.status === 'Backlog' ? 'Backlog' : 'To Do', category: 'new' })
     }
   }
 
@@ -197,7 +215,7 @@ function generate(): Issue[] {
     if (issue.level > 0) continue
     const r = rand()
     if (issue.status === 'In Review') issue.mrs = r < 0.2 ? [mr(issue, 'merged'), mr(issue, 'opened')] : [mr(issue, 'opened')]
-    else if (issue.status === 'QA') issue.mrs = [mr(issue, 'merged')]
+    else if (issue.status === 'Blocked') issue.mrs = r < 0.35 ? [mr(issue, 'opened')] : []
     else if (issue.status === 'In Progress') issue.mrs = r < 0.45 ? [mr(issue, 'opened', true)] : []
     else if (issue.status === 'Done') issue.mrs = r < 0.7 ? [mr(issue, 'merged')] : []
     else if (r < 0.06) issue.mrs = [mr(issue, 'closed')]

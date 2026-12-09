@@ -6,7 +6,7 @@ import { ACTIVE_SPRINT, FUTURE_SPRINTS, type Category, type Issue, type Tree } f
 const work = (items: Issue[]) => items.filter((i) => i.level === 0)
 
 /** The work workflow in order: the Team tab's count columns. */
-export const SPRINT_STATUSES = ['To Do', 'In Progress', 'In Review', 'QA', 'Done'] as const
+export const SPRINT_STATUSES = ['To Do', 'In Progress', 'In Review', 'Blocked', 'Done'] as const
 
 const ORDER: Record<Category, number> = { indeterminate: 0, new: 1, done: 2 }
 

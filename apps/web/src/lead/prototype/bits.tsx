@@ -21,18 +21,51 @@ export function TypeIcon({ issue, className }: { issue: Issue; className?: strin
   return <Icon className={cn('size-3.5 shrink-0', colour, className)} aria-label={issue.type} />
 }
 
-/** Each status its own colour, so In Progress, In Review and QA tell apart; an unknown one takes its category's. */
-export const STATUS_COLOUR: Record<string, string> = {
-  Discovery: 'bg-muted-foreground',
-  'To Do': 'bg-muted-foreground',
-  Execute: 'bg-primary',
-  'In Progress': 'bg-primary',
-  'In Review': 'bg-tag-5',
-  QA: 'bg-tag-4',
-  Done: 'bg-success',
+/** The work statuses, in workflow order. */
+export const WORK_STATUSES = ['Backlog', 'To Do', 'In Progress', 'In Review', 'Blocked', 'Done'] as const
+type WorkStatus = (typeof WORK_STATUSES)[number]
+
+/** PROTOTYPE: status colour palettes to compare, picked with `?palette=` (the bar at the bottom). Each status its own
+ *  colour; Backlog fainter than To Do, since it isn't planned yet. */
+export const PALETTES = {
+  a: {
+    name: 'Cool',
+    colours: { Backlog: 'bg-muted-foreground/35', 'To Do': 'bg-muted-foreground', 'In Progress': 'bg-tag-5', 'In Review': 'bg-tag-6', Blocked: 'bg-destructive', Done: 'bg-success' },
+  },
+  b: {
+    name: 'Amber',
+    colours: { Backlog: 'bg-muted-foreground/35', 'To Do': 'bg-muted-foreground', 'In Progress': 'bg-warning', 'In Review': 'bg-tag-5', Blocked: 'bg-destructive', Done: 'bg-success' },
+  },
+  c: {
+    name: 'Current',
+    colours: { Backlog: 'bg-muted-foreground/35', 'To Do': 'bg-muted-foreground', 'In Progress': 'bg-primary', 'In Review': 'bg-tag-5', Blocked: 'bg-destructive', Done: 'bg-success' },
+  },
+  d: {
+    name: 'Quiet',
+    colours: {
+      Backlog: 'border-[1.5px] border-dashed border-muted-foreground bg-transparent',
+      'To Do': 'border-[1.5px] border-muted-foreground bg-transparent',
+      'In Progress': 'bg-foreground/70',
+      'In Review': 'bg-tag-4',
+      Blocked: 'bg-destructive',
+      Done: 'bg-success',
+    },
+  },
+} satisfies Record<string, { name: string; colours: Record<WorkStatus, string> }>
+export type PaletteId = keyof typeof PALETTES
+export const isPalette = (value: unknown): value is PaletteId => typeof value === 'string' && value in PALETTES
+
+// The Lead view sets this on each render from the URL, before its children render; good enough for a prototype.
+let palette: PaletteId = 'a'
+export const setPalette = (id: PaletteId) => void (palette = id)
+
+/** RMI statuses borrow the work ones' colours; an unknown status takes its category's. */
+const ALIAS: Record<string, WorkStatus> = { Discovery: 'To Do', Execute: 'In Progress' }
+const BY_CATEGORY: Record<Category, WorkStatus> = { new: 'To Do', indeterminate: 'In Progress', done: 'Done' }
+export function statusColour(status: string, category: Category = 'new', id: PaletteId = palette) {
+  const colours: Record<string, string> = PALETTES[id].colours
+  return colours[status] ?? colours[ALIAS[status] ?? BY_CATEGORY[category]]
 }
-const CATEGORY_COLOUR: Record<Category, string> = { new: 'bg-muted-foreground', indeterminate: 'bg-primary', done: 'bg-success' }
-export const statusColour = (status: string, category: Category) => STATUS_COLOUR[status] ?? CATEGORY_COLOUR[category]
 
 export function StatusText({ issue, compact }: { issue: Issue; compact?: boolean }) {
   return (

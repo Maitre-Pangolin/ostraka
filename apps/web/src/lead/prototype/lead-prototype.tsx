@@ -5,6 +5,7 @@ import { RefreshCw } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { isPalette, PALETTES, setPalette, statusColour, WORK_STATUSES, type PaletteId } from './bits'
 import { buildTree, LeadStore, useLeadStore } from './data'
 import { FilterBar, GROUPS, matcher, parseFilter, type Filter } from './filter'
 import { SidePanel } from './side-panel'
@@ -12,12 +13,13 @@ import { useExpansion } from './expansion'
 import { TEAM_NAME, Team, useTeamView } from './team'
 import { TREE_A_NAME, TreeA } from './tree-a'
 
-export type LeadSearch = Filter & { tab?: 'team'; open?: string }
+export type LeadSearch = Filter & { tab?: 'team'; open?: string; palette?: PaletteId }
 
 export function parseLeadSearch(search: Record<string, unknown>): LeadSearch {
   return {
     ...(search.tab === 'team' && { tab: 'team' as const }),
     ...(typeof search.open === 'string' && search.open && { open: search.open }),
+    ...(isPalette(search.palette) && search.palette !== 'a' && { palette: search.palette }),
     ...parseFilter(search),
   }
 }
@@ -38,6 +40,8 @@ function LeadView() {
   const set = (patch: Partial<Record<keyof LeadSearch, unknown>>) =>
     void navigate({ to: '/lead', search: parseLeadSearch({ ...search, ...patch }), replace: true })
   const tab: 'tree' | 'team' = search.tab ?? 'tree'
+  const palette: PaletteId = search.palette ?? 'a'
+  setPalette(palette)
   const filter: Filter = parseFilter(search)
   const { issues, lastChange } = useLeadStore()
   const match = useMemo(() => matcher(filter), [JSON.stringify(filter)])
@@ -110,18 +114,41 @@ function LeadView() {
       <Switcher
         label={tab === 'tree' ? `Tree · ${TREE_A_NAME}` : `Team · ${TEAM_NAME}`}
         lastChange={lastChange}
+        palette={palette}
+        onPalette={(id) => set({ palette: id })}
       />
     </div>
   )
 }
 
-/** The prototype's own bar, not part of any design: names the view, and shows the last in-memory edit. */
-function Switcher({ label, lastChange }: { label: string; lastChange?: string }) {
+/** The prototype's own bar, not part of any design: names the view, shows the last in-memory edit, and switches the
+ *  status palette, each palette shown as its six swatches so they compare side by side. */
+function Switcher({ label, lastChange, palette, onPalette }: { label: string; lastChange?: string; palette: PaletteId; onPalette: (id: PaletteId) => void }) {
   if (!import.meta.env.DEV) return null
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex flex-col items-center gap-1">
       {lastChange && <p className="bg-foreground/80 text-background rounded-full px-3 py-0.5 font-mono text-[0.7rem]">{lastChange}</p>}
-      <p className="bg-foreground text-background rounded-full px-3 py-1 text-xs font-medium shadow-lg">PROTOTYPE · {label}</p>
+      <div className="bg-background pointer-events-auto flex items-center gap-1 rounded-full border p-1 text-xs shadow-lg">
+        <span className="bg-foreground text-background rounded-full px-3 py-1 font-medium">PROTOTYPE · {label}</span>
+        <span className="text-muted-foreground px-1">Status colours</span>
+        {(Object.keys(PALETTES) as PaletteId[]).map((id) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={palette === id}
+            title={WORK_STATUSES.join(' · ')}
+            className={cn('flex items-center gap-1.5 rounded-full px-2 py-1', palette === id ? 'bg-muted ring-primary/50 ring-1' : 'hover:bg-muted/60')}
+            onClick={() => onPalette(id)}
+          >
+            <span className="font-medium">{PALETTES[id].name}</span>
+            <span className="flex gap-0.5">
+              {WORK_STATUSES.map((status) => (
+                <span key={status} className={cn('size-2.5 rounded-full', statusColour(status, 'new', id))} />
+              ))}
+            </span>
+          </button>
+        ))}
+      </div>
     </div>
   )
 }

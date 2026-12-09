@@ -45,20 +45,25 @@ type Option = { value: string; label: string; icon?: React.ReactNode }
 /** Statuses in workflow order, each with its category's dot. */
 const STATUS_ORDER: [string, Category][] = [
   ['Discovery', 'new'],
+  ['Backlog', 'new'],
   ['To Do', 'new'],
   ['Execute', 'indeterminate'],
   ['In Progress', 'indeterminate'],
   ['In Review', 'indeterminate'],
-  ['QA', 'indeterminate'],
+  ['Blocked', 'indeterminate'],
   ['Done', 'done'],
 ]
 const TYPES: IssueType[] = ['RMI', 'Epic', 'Story', 'Task', 'Bug', 'Sub-task']
 
 const OPTIONS: Record<Group, Option[]> = {
-  status: STATUS_ORDER.map(([status, category]) => ({ value: status, label: status, icon: <span className={cn('size-2 rounded-full', statusColour(status, category))} /> })),
+  status: STATUS_ORDER.map(([status, category]) => ({ value: status, label: status, icon: <StatusDot status={status} category={category} /> })),
   who: [...PEOPLE.map((p) => ({ value: p.id, label: p.name, icon: <Avatar id={p.id} /> })), { value: 'none', label: 'Unassigned', icon: <Avatar id={undefined} /> }],
   prio: PRIORITIES.map((p: Priority) => ({ value: p, label: p, icon: <PriorityIcon priority={p} /> })),
   type: TYPES.map((t) => ({ value: t, label: t })),
+}
+/** A component, not a class picked at load, so the dot follows the prototype's palette switch. */
+function StatusDot({ status, category }: { status: string; category: Category }) {
+  return <span className={cn('size-2 rounded-full', statusColour(status, category))} />
 }
 const LABEL: Record<Group, string> = { status: 'Status', who: 'Assignee', prio: 'Priority', type: 'Type' }
 
