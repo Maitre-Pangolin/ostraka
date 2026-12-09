@@ -2,23 +2,18 @@
 // control over it; on each row's hover, level chips expand that subtree down to a level (⌥-click a chevron does the
 // whole subtree).
 import { ChevronRight, ChevronsDownUp } from 'lucide-react'
-import { useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { AssigneePicker, MrChips, PriorityPicker, StatusPicker, TypeIcon } from './bits'
 import type { Issue, Level, Tree } from './data'
-import { LEVELS, LEVEL_NAME, useExpansion, type Expansion } from './expansion'
+import { LEVELS, LEVEL_NAME, type Expansion } from './expansion'
 
 export const TREE_A_NAME = 'Grid'
 
 type Props = { tree: Tree; openKey?: string; onOpen: (key: string) => void }
 
-export function TreeA({ tree, openKey, onOpen }: Props) {
-  const ex = useExpansion(tree)
-  // A new filter opens whatever leads to a match, so matches never hide in folded rows.
-  useEffect(() => {
-    if (tree.match) ex.revealMatches()
-  }, [tree.match])
+/** `ex` lives in the Lead view, not here, so the fold survives a switch to the Team tab and back. */
+export function TreeA({ tree, openKey, onOpen, ex }: Props & { ex: Expansion }) {
   return (
     <div className="flex flex-col">
       <div className="bg-background sticky top-0 z-10 flex items-center gap-2 border-b px-3 py-1.5 text-xs">

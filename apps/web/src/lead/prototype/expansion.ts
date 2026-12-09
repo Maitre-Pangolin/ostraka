@@ -1,5 +1,5 @@
 // PROTOTYPE (#65), throwaway: which tree nodes are expanded, and the quick-collapse moves.
-import { useState } from 'react'
+import { SET_CODEC, useStored } from './stored'
 import type { Level, Tree } from './data'
 
 export const LEVEL_NAME: Record<Level, string> = { 2: 'RMI', 1: 'Epic', 0: 'Story', [-1]: 'Sub-task' }
@@ -8,7 +8,8 @@ export const LEVELS: Level[] = [2, 1, 0, -1]
 export function useExpansion(tree: Tree, initialDepth: Level = 1) {
   const all = () => [...tree.byKey.values()]
   const openTo = (depth: Level) => new Set(all().filter((i) => i.level > depth && tree.children(i.key).length).map((i) => i.key))
-  const [expanded, setExpanded] = useState(() => openTo(initialDepth))
+  // Kept per browser: the Team tab and a reload find the tree folded as it was left.
+  const [expanded, setExpanded] = useStored('ostraka.prototype.lead-tree-expanded', () => openTo(initialDepth), SET_CODEC)
   return {
     expanded,
     isOpen: (key: string) => expanded.has(key),

@@ -5,8 +5,8 @@ import { ACTIVE_SPRINT, FUTURE_SPRINTS, type Category, type Issue, type Tree } f
 /** Work items: below Epics and above Sub-tasks (Stories, Tasks, Bugs). */
 const work = (items: Issue[]) => items.filter((i) => i.level === 0)
 
-/** The work workflow, nearest to done first: the order of bar segments, counts and legend. */
-export const SPRINT_STATUSES = ['Done', 'QA', 'In Review', 'In Progress', 'To Do'] as const
+/** The work workflow in order: the Team tab's count columns. */
+export const SPRINT_STATUSES = ['To Do', 'In Progress', 'In Review', 'QA', 'Done'] as const
 
 const ORDER: Record<Category, number> = { indeterminate: 0, new: 1, done: 2 }
 

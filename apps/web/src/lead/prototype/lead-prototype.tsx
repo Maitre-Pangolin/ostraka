@@ -8,7 +8,8 @@ import { cn } from '@/lib/utils'
 import { buildTree, LeadStore, useLeadStore } from './data'
 import { FilterBar, GROUPS, matcher, parseFilter, type Filter } from './filter'
 import { SidePanel } from './side-panel'
-import { TEAM_NAME, Team } from './team'
+import { useExpansion } from './expansion'
+import { TEAM_NAME, Team, useTeamView } from './team'
 import { TREE_A_NAME, TreeA } from './tree-a'
 
 export type LeadSearch = Filter & { tab?: 'team'; open?: string }
@@ -45,6 +46,13 @@ function LeadView() {
     const cleared = Object.fromEntries([...GROUPS, 'not', 'any'].map((k) => [k, undefined]))
     set({ ...cleared, ...next })
   }
+  // Both tabs' fold state lives here, above the tabs, so switching tabs keeps it (and it's kept per browser).
+  const ex = useExpansion(tree)
+  const team = useTeamView()
+  // A new filter opens whatever leads to a match, so matches never hide in folded rows.
+  useEffect(() => {
+    if (tree.match) ex.revealMatches()
+  }, [tree.match])
   const [refreshed, setRefreshed] = useState(() => new Date())
   const open = (key: string) => set({ open: key })
   const split = useRef<HTMLDivElement>(null)
@@ -89,8 +97,8 @@ function LeadView() {
       </div>
       <div ref={split} className="relative flex min-h-0 flex-1">
         <div className="@container min-w-0 flex-1 overflow-y-auto">
-          {tab === 'tree' && <TreeA tree={tree} openKey={search.open} onOpen={open} />}
-          {tab === 'team' && <Team tree={tree} openKey={search.open} onOpen={open} />}
+          {tab === 'tree' && <TreeA tree={tree} openKey={search.open} onOpen={open} ex={ex} />}
+          {tab === 'team' && <Team tree={tree} openKey={search.open} onOpen={open} view={team} />}
         </div>
         {search.open && <Separator width={width} onWidth={setWidth} split={split} />}
         {search.open && (

@@ -1,53 +1,81 @@
-// PROTOTYPE (#65), throwaway. Team, "Stacked load, grouped by Epic": one horizon at a time (Active sprint | Upcoming),
-// switched at the top. Each member is a section with their remaining count and a load bar split by status, their work
-// under it grouped by Epic, foldable; Upcoming groups by future sprint, then Backlog, then Epic.
+// PROTOTYPE (#65), throwaway. Team, "Grouped by Epic": one horizon at a time (Active sprint | Upcoming), switched at
+// the top. Each member is a section with their remaining count and their work items per status (a column each,
+// labelled once at the top), their work under it grouped by Epic, foldable; Upcoming groups by future sprint, then
+// Backlog, then Epic.
 import { ChevronRight, Zap } from 'lucide-react'
-import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { Avatar, MrChips, PriorityPicker, STATUS_COLOUR, StatusPicker, TypeIcon } from './bits'
 import { ACTIVE_SPRINT, SPRINT_DAYS_LEFT, TEAM, type Issue, type Tree } from './data'
-import { memberWork, SPRINT_STATUSES, type MemberWork } from './team-work'
+import { SET_CODEC, useStored } from './stored'
+import { memberWork, SPRINT_STATUSES } from './team-work'
 
 export const TEAM_NAME = 'Grouped by Epic'
 
+type Horizon = 'sprint' | 'upcoming'
+
+/** The Team tab's horizon and folded members. Held by the Lead view, above the tabs, and kept per browser. */
+export function useTeamView() {
+  const [horizon, setHorizon] = useStored<Horizon>('ostraka.prototype.lead-team-horizon', () => 'sprint', {
+    write: (h) => h,
+    read: (raw) => (raw === 'upcoming' ? 'upcoming' : 'sprint'),
+  })
+  const [folded, setFolded] = useStored('ostraka.prototype.lead-team-folded', () => new Set<string>(), SET_CODEC)
+  return { horizon, setHorizon, folded, setFolded }
+}
+export type TeamView = ReturnType<typeof useTeamView>
+
 type Props = { tree: Tree; openKey?: string; onOpen: (key: string) => void }
 
-export function Team({ tree, openKey, onOpen }: Props) {
-  const [horizon, setHorizon] = useState<'sprint' | 'upcoming'>('sprint')
-  const [folded, setFolded] = useState<Set<string>>(new Set())
+/** Chevron, avatar, name, remaining, then one column per status from `@2xl` (one inline strip of counts below). */
+const COLUMNS = 'grid-cols-[auto_auto_1fr_auto] @md:grid-cols-[auto_auto_1fr_auto_auto] @2xl:grid-cols-[0.875rem_1.75rem_1fr_6.5rem_repeat(5,4.25rem)]'
+
+export function Team({ tree, openKey, onOpen, view }: Props & { view: TeamView }) {
+  const { horizon, setHorizon, folded, setFolded } = view
   const members = [...TEAM.map((m) => ({ id: m.id as string | undefined, name: m.name })), { id: undefined, name: 'Unassigned' }]
   const works = members.map((m) => ({ ...m, work: memberWork(tree, m.id) }))
-  const max = Math.max(1, ...works.map(({ work }) => work.counts.total))
   const remaining = works.reduce((sum, { work }) => sum + work.counts.remaining, 0)
   const upcoming = works.reduce((sum, { work }) => sum + work.counts.upcoming, 0)
+  const teamByStatus = (status: string) => works.reduce((sum, { work }) => sum + (work.counts.byStatus[status] ?? 0), 0)
   const toggle = (name: string) => setFolded((set) => (set.has(name) ? new Set([...set].filter((n) => n !== name)) : new Set([...set, name])))
   return (
     <div className="flex flex-col">
-      <div className="bg-background sticky top-0 z-10 flex items-center gap-2 border-b px-3 py-1.5 text-xs">
-        <div role="group" aria-label="Horizon" className="bg-muted flex rounded-lg p-0.5">
-          {(['sprint', 'upcoming'] as const).map((h) => (
-            <button key={h} type="button" aria-pressed={horizon === h} className={cn('rounded-md px-2 py-0.5 whitespace-nowrap', horizon === h && 'bg-background shadow-xs')} onClick={() => setHorizon(h)}>
-              {h === 'sprint' ? `${ACTIVE_SPRINT} · ${SPRINT_DAYS_LEFT}d left · ${remaining} remaining` : `Upcoming · ${upcoming}`}
-            </button>
-          ))}
+      <div className="bg-background sticky top-0 z-10 border-b text-xs">
+        <div className="flex items-center gap-2 px-3 py-1.5">
+          <div role="group" aria-label="Horizon" className="bg-muted flex rounded-lg p-0.5">
+            {(['sprint', 'upcoming'] as const).map((h) => (
+              <button key={h} type="button" aria-pressed={horizon === h} className={cn('rounded-md px-2 py-0.5 whitespace-nowrap', horizon === h && 'bg-background shadow-xs')} onClick={() => setHorizon(h)}>
+                {h === 'sprint' ? `${ACTIVE_SPRINT} · ${SPRINT_DAYS_LEFT}d left · ${remaining} remaining` : `Upcoming · ${upcoming}`}
+              </button>
+            ))}
+          </div>
+          <span className="flex-1" />
+          <Button variant="ghost" size="xs" onClick={() => setFolded(folded.size ? new Set() : new Set(members.map((m) => m.name)))}>
+            {folded.size ? 'Expand all' : 'Collapse all'}
+          </Button>
         </div>
-        {horizon === 'sprint' && <Legend />}
-        <span className="flex-1" />
-        <Button variant="ghost" size="xs" onClick={() => setFolded(folded.size ? new Set() : new Set(members.map((m) => m.name)))}>
-          {folded.size ? 'Expand all' : 'Collapse all'}
-        </Button>
+        {horizon === 'sprint' && (
+          // Column labels, with the team's total under each: the counts in every member's header line up with them.
+          <div className={cn('text-muted-foreground hidden items-end gap-2 px-3 pb-1 @2xl:grid', COLUMNS)}>
+            <span className="col-span-3" />
+            <span className="text-right" title="Stories, Tasks and Bugs not done">Remaining</span>
+            {SPRINT_STATUSES.map((status) => (
+              <span key={status} className="flex flex-col items-center leading-tight whitespace-nowrap" title={`${teamByStatus(status)} ${status} across the team`}>
+                <span className="inline-flex items-center gap-1">
+                  <span className={cn('size-2 rounded-sm', STATUS_COLOUR[status])} />
+                  {status}
+                </span>
+                <span className="tabular-nums opacity-70">{teamByStatus(status)}</span>
+              </span>
+            ))}
+          </div>
+        )}
       </div>
       {works.map(({ id, name, work }) => {
         const isFolded = folded.has(name)
         return (
           <section key={name} aria-label={name} className="border-b">
-            <button
-              type="button"
-              aria-expanded={!isFolded}
-              className="hover:bg-muted/50 grid w-full grid-cols-[auto_auto_1fr_auto] items-center gap-2 px-3 py-2 text-left @md:grid-cols-[auto_auto_9rem_6rem_1fr_auto]"
-              onClick={() => toggle(name)}
-            >
+            <button type="button" aria-expanded={!isFolded} className={cn('hover:bg-muted/50 grid w-full items-center gap-2 px-3 py-2 text-left', COLUMNS)} onClick={() => toggle(name)}>
               <ChevronRight className={cn('text-muted-foreground size-3.5 transition-transform', !isFolded && 'rotate-90')} />
               <Avatar id={id} size="md" />
               <span className="truncate text-sm font-medium">{name}</span>
@@ -60,15 +88,24 @@ export function Team({ tree, openKey, onOpen }: Props) {
                   </span>
                 )}
               </span>
-              {horizon === 'sprint' ? <LoadBar work={work} max={max} /> : <span className="hidden @md:block" />}
               {horizon === 'sprint' ? (
-                <span className="hidden items-center gap-2 text-xs tabular-nums @md:flex">
+                <>
+                  {/* Narrower: the counts inline, each with its status in the tooltip. */}
+                  <span className="hidden items-center gap-2.5 text-xs tabular-nums @md:flex @2xl:hidden">
+                    {SPRINT_STATUSES.map((status) => (
+                      <Count key={status} status={status} n={work.counts.byStatus[status] ?? 0} />
+                    ))}
+                  </span>
                   {SPRINT_STATUSES.map((status) => (
-                    <Count key={status} status={status} n={work.counts.byStatus[status] ?? 0} />
+                    <span key={status} className="hidden justify-center text-sm @2xl:flex">
+                      <Count status={status} n={work.counts.byStatus[status] ?? 0} />
+                    </span>
                   ))}
-                </span>
+                </>
               ) : (
-                <span className="text-muted-foreground hidden text-xs @md:block">{work.upcoming.map((g) => `${g.name.replace('SNG ', '')} ${g.items.length}`).join(' · ')}</span>
+                <span className="text-muted-foreground hidden truncate text-xs @md:block @2xl:col-span-5">
+                  {work.upcoming.map((g) => `${g.name.replace('SNG ', '')} ${g.items.length}`).join(' · ')}
+                </span>
               )}
             </button>
             {!isFolded && (
@@ -100,42 +137,12 @@ export function Team({ tree, openKey, onOpen }: Props) {
   )
 }
 
+/** A count in its status colour; none shows as a faint dash so the numbers that matter stand out. */
 function Count({ status, n }: { status: string; n: number }) {
   return (
-    <span className={cn('inline-flex items-center gap-1', !n && 'text-muted-foreground/60')} title={`${n} ${status}`}>
-      <span className={cn('size-2 rounded-sm', STATUS_COLOUR[status], !n && 'opacity-40')} />
-      {n}
-    </span>
-  )
-}
-
-function Legend() {
-  return (
-    <span
-      className="text-muted-foreground hidden items-center gap-2.5 text-xs whitespace-nowrap @2xl:flex"
-      title="Each bar is that person's Stories, Tasks and Bugs in the sprint, by status; its length compares their load with the busiest person's"
-    >
-      {SPRINT_STATUSES.map((status) => (
-        <span key={status} className="inline-flex items-center gap-1">
-          <span className={cn('size-2 rounded-sm', STATUS_COLOUR[status])} />
-          {status}
-        </span>
-      ))}
-      <span className="hidden @4xl:inline">· bar length = sprint load</span>
-    </span>
-  )
-}
-
-/** Sprint load by status, nearest to done on the left; scaled to the busiest member so bars compare. */
-function LoadBar({ work, max }: { work: MemberWork; max: number }) {
-  return (
-    <span
-      className="bg-muted/60 hidden h-2.5 overflow-hidden rounded-sm @md:flex"
-      title={SPRINT_STATUSES.map((status) => `${work.counts.byStatus[status] ?? 0} ${status}`).join(' · ')}
-    >
-      {SPRINT_STATUSES.map((status) => (
-        <span key={status} className={STATUS_COLOUR[status]} style={{ width: `${((work.counts.byStatus[status] ?? 0) / max) * 100}%` }} />
-      ))}
+    <span className={cn('inline-flex items-center gap-1 tabular-nums', !n && 'text-muted-foreground/50')} title={`${n} ${status}`}>
+      <span className={cn('size-2 rounded-sm', STATUS_COLOUR[status], !n && 'opacity-30')} />
+      {n || '–'}
     </span>
   )
 }

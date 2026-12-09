@@ -1,5 +1,5 @@
 // PROTOTYPE (#65), throwaway: the filter bar both tabs share. Chips per field (Status, Assignee, Priority, Type), each
-// a Popover checklist with Invert; groups combine with All (and) or Any (or); Reset clears everything. Lives in the URL.
+// a Popover checklist with Invert ("is not"); groups combine with All (and) or Any (or); Reset clears everything. Lives in the URL.
 import { ArrowLeftRight, Check, RotateCcw, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -158,9 +158,6 @@ function Chip({ group, filter, onSet, onToggleNot }: { group: Group; filter: Fil
             onClick={onToggleNot}
           >
             <ArrowLeftRight /> Invert
-          </Button>
-          <Button variant="ghost" size="xs" title="Select the others instead" onClick={() => onSet(options.map((o) => o.value).filter((v) => !chosen.includes(v)))}>
-            Swap selection
           </Button>
           <span className="flex-1" />
           {chosen.length > 0 && (
