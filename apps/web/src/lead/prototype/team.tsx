@@ -1,6 +1,6 @@
 // PROTOTYPE (#65), throwaway. Team, "Grouped by Epic": one horizon at a time (Active sprint | Upcoming), switched at
-// the top, the team's sprint breakdown by status beside it. Each member is a section with their remaining count, their
-// work under it grouped by Epic, foldable; Upcoming groups by future sprint, then Backlog, then Epic.
+// the top, the team's sprint breakdown by status beside it. Each member is a foldable section, their work under it
+// grouped by Epic (a member's sub-tasks indented under the rest); Upcoming groups by future sprint, then Backlog, then Epic.
 import { ChevronRight, Zap } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -68,15 +68,6 @@ export function Team({ tree, openKey, onOpen, view }: Props & { view: TeamView }
               <ChevronRight className="text-muted-foreground size-3.5 shrink-0 transition-transform data-open:rotate-90" data-open={!isFolded || undefined} />
               <Avatar id={id} size="md" />
               <span className="truncate text-sm font-medium">{name}</span>
-              <span className="text-muted-foreground shrink-0 text-xs tabular-nums" title="Stories, Tasks and Bugs not done">
-                · {horizon === 'sprint' ? work.counts.remaining : work.counts.upcoming} {horizon === 'sprint' ? 'remaining' : 'upcoming'}
-                {horizon === 'sprint' && work.counts.openSubtasks > 0 && (
-                  <span title="Open Sub-tasks assigned to them, not counted in remaining">
-                    {' '}
-                    + {work.counts.openSubtasks} sub-task{work.counts.openSubtasks > 1 ? 's' : ''}
-                  </span>
-                )}
-              </span>
             </button>
             {!isFolded && (
               <div className="pb-2">
@@ -107,6 +98,13 @@ export function Team({ tree, openKey, onOpen, view }: Props & { view: TeamView }
   )
 }
 
+/** Each sub-task right after its Story when the Story is in the list too; the others keep their place. */
+function underParents(items: Issue[]): Issue[] {
+  const listed = new Set(items.map((i) => i.key))
+  const placed = items.filter((i) => !(i.level === -1 && i.parent && listed.has(i.parent)))
+  return placed.flatMap((i) => [i, ...items.filter((sub) => sub.level === -1 && sub.parent === i.key)])
+}
+
 /** A member's items under their Epic, Epics in rank order, No Epic last. */
 function ByEpic({ items, tree, openKey, onOpen }: Props & { items: Issue[] }) {
   const epicOf = (item: Issue) => tree.ancestors(item.key).find((a) => a.level === 1 && !a.virtual)
@@ -119,7 +117,6 @@ function ByEpic({ items, tree, openKey, onOpen }: Props & { items: Issue[] }) {
   const ordered = [...groups.values()].toSorted((a, b) => (a.epic?.rank ?? Infinity) - (b.epic?.rank ?? Infinity))
   return ordered.map(({ epic, items: inEpic }) => {
     const rmi = epic && tree.ancestors(epic.key).find((a) => a.level === 2 && !a.virtual)
-    const left = inEpic.filter((i) => i.level === 0 && i.category !== 'done').length
     return (
       <div key={epic?.key ?? 'none'} className="mt-1 first:mt-0">
         <div className="flex min-w-0 items-center gap-1.5 py-0.5 pr-3 pl-10 text-xs">
@@ -132,11 +129,9 @@ function ByEpic({ items, tree, openKey, onOpen }: Props & { items: Issue[] }) {
             <span className="text-muted-foreground italic">No Epic</span>
           )}
           {rmi && <span className="text-muted-foreground hidden min-w-0 truncate @2xl:inline">· {rmi.summary}</span>}
-          <span className="flex-1" />
-          <span className="text-muted-foreground shrink-0 tabular-nums">{left} remaining</span>
         </div>
         <div className="border-border ml-11 border-l">
-          {inEpic.map((item) => (
+          {underParents(inEpic).map((item) => (
             <Row key={item.key} item={item} open={openKey === item.key} onOpen={onOpen} />
           ))}
         </div>
@@ -151,6 +146,8 @@ function Row({ item, open, onOpen }: { item: Issue; open: boolean; onOpen: (key:
     <div
       className={cn(
         'hover:bg-muted/50 grid grid-cols-[auto_auto_1fr] items-center gap-2 py-0.5 pr-3 pl-3 text-sm @3xl:grid-cols-[7rem_auto_auto_1fr]',
+        // Sub-tasks sit one step in, so they read as part of the work above them.
+        item.level === -1 && 'pl-8',
         item.category === 'done' && 'opacity-60',
         open && 'bg-primary/8',
       )}
