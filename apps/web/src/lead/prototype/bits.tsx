@@ -1,10 +1,10 @@
 // PROTOTYPE (#65), throwaway: the small pieces every variant shares (type icon, status, priority, assignee) and their
 // pickers, which edit the in-memory store.
-import { Bookmark, Bug, ChevronDown, ChevronUp, ChevronsUp, CircleDashed, CornerDownRight, Equal, Map as MapIcon, Minus, SquareCheck, UserRound, Zap, type LucideIcon } from 'lucide-react'
+import { GitMerge, GitPullRequestArrow, GitPullRequestClosed, GitPullRequestDraft, Bookmark, Bug, ChevronDown, ChevronUp, ChevronsUp, CircleDashed, CornerDownRight, Equal, Map as MapIcon, Minus, SquareCheck, UserRound, Zap, type LucideIcon } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
-import { PRIORITIES, TEAM, person, transitions, useLeadStore, type Category, type Issue, type IssueType, type Priority } from './data'
+import { PRIORITIES, TEAM, person, transitions, useLeadStore, type Category, type Issue, type IssueType, type MergeRequest, type Priority } from './data'
 
 const TYPE_ICON: Record<IssueType, { icon: LucideIcon; className: string }> = {
   RMI: { icon: MapIcon, className: 'text-tag-6' },
@@ -21,12 +21,23 @@ export function TypeIcon({ issue, className }: { issue: Issue; className?: strin
   return <Icon className={cn('size-3.5 shrink-0', colour, className)} aria-label={issue.type} />
 }
 
-export const DOT: Record<Category, string> = { new: 'bg-muted-foreground', indeterminate: 'bg-primary', done: 'bg-success' }
+/** Each status its own colour, so In Progress, In Review and QA tell apart; an unknown one takes its category's. */
+export const STATUS_COLOUR: Record<string, string> = {
+  Discovery: 'bg-muted-foreground',
+  'To Do': 'bg-muted-foreground',
+  Execute: 'bg-primary',
+  'In Progress': 'bg-primary',
+  'In Review': 'bg-tag-5',
+  QA: 'bg-tag-4',
+  Done: 'bg-success',
+}
+const CATEGORY_COLOUR: Record<Category, string> = { new: 'bg-muted-foreground', indeterminate: 'bg-primary', done: 'bg-success' }
+export const statusColour = (status: string, category: Category) => STATUS_COLOUR[status] ?? CATEGORY_COLOUR[category]
 
 export function StatusText({ issue, compact }: { issue: Issue; compact?: boolean }) {
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5">
-      <span className={cn('size-1.5 shrink-0 rounded-full', DOT[issue.category])} />
+      <span className={cn('size-2 shrink-0 rounded-full', statusColour(issue.status, issue.category))} />
       {!compact && <span className={cn('truncate', issue.category === 'done' && 'text-muted-foreground')}>{issue.status}</span>}
     </span>
   )
@@ -87,7 +98,7 @@ export function StatusPicker({ issue, compact }: { issue: Issue; compact?: boole
           <p className="text-muted-foreground px-2 py-1 text-xs">Transitions from {issue.status}</p>
           {transitions(issue).map((t) => (
             <button key={t.to} type="button" className={OPTION} onClick={() => (update(issue.key, { status: t.to, category: t.category }), close())}>
-              <span className={cn('size-1.5 rounded-full', DOT[t.category])} />
+              <span className={cn('size-2 rounded-full', statusColour(t.to, t.category))} />
               {t.name}
             </button>
           ))}
@@ -149,5 +160,54 @@ export function PriorityPicker({ issue, showName }: { issue: Issue; showName?: b
         ))
       }
     </Picker>
+  )
+}
+
+/** An MR's state as GitLab shows it: open (green), draft (muted), merged (violet), closed (muted, struck). */
+const MR_STATE = {
+  opened: { icon: GitPullRequestArrow, label: 'open', className: 'text-tag-3 border-tag-3/40 bg-tag-3/8' },
+  draft: { icon: GitPullRequestDraft, label: 'draft', className: 'text-muted-foreground border-border border-dashed' },
+  merged: { icon: GitMerge, label: 'merged', className: 'text-tag-6 border-tag-6/40 bg-tag-6/8' },
+  closed: { icon: GitPullRequestClosed, label: 'closed', className: 'text-muted-foreground border-border line-through' },
+} as const
+const mrState = (mr: MergeRequest) => (mr.state === 'opened' && mr.draft ? 'draft' : mr.state)
+/** Open MRs first, then drafts, merged, closed. */
+const MR_ORDER = { opened: 0, draft: 1, merged: 2, closed: 3 }
+
+/** One MR as a link to its page: icon, `!iid`, and (unless compact) its state in words. */
+export function MrChip({ mr, compact }: { mr: MergeRequest; compact?: boolean }) {
+  const state = MR_STATE[mrState(mr)]
+  const Icon = state.icon
+  const iid = mr.ref.slice(mr.ref.indexOf('!'))
+  return (
+    <a
+      href={mr.url}
+      target="_blank"
+      rel="noreferrer"
+      title={`${state.label} MR ${mr.ref} · ${mr.title}`}
+      onClick={(event) => event.stopPropagation()}
+      className={cn('inline-flex shrink-0 items-center gap-0.5 rounded border px-1 font-mono text-[0.7rem] leading-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50', state.className)}
+    >
+      <Icon className="size-3" />
+      {iid}
+      {!compact && <span className="font-sans">{state.label}</span>}
+    </a>
+  )
+}
+
+/** An item's MRs in a row: the most telling one (open before merged), then `+n` carrying the rest. */
+export function MrChips({ mrs, compact }: { mrs: MergeRequest[]; compact?: boolean }) {
+  if (!mrs.length) return null
+  const sorted = mrs.toSorted((a, b) => MR_ORDER[mrState(a)] - MR_ORDER[mrState(b)])
+  const [first, ...rest] = sorted
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1">
+      <MrChip mr={first} compact={compact} />
+      {rest.length > 0 && (
+        <span className="text-muted-foreground text-[0.7rem]" title={rest.map((mr) => `${mrState(mr)} ${mr.ref}`).join('\n')}>
+          +{rest.length}
+        </span>
+      )}
+    </span>
   )
 }

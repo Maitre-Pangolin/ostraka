@@ -10,6 +10,9 @@ export const PRIORITIES: Priority[] = ['Highest', 'High', 'Medium', 'Low', 'None
 
 export type Comment = { author: string; at: string; body: string }
 
+/** A GitLab merge request linked to the ticket (Jira's Development panel): its Reference, state and page. */
+export type MergeRequest = { ref: string; title: string; state: 'opened' | 'merged' | 'closed'; draft?: true; url: string }
+
 export type Issue = {
   key: string
   summary: string
@@ -24,6 +27,7 @@ export type Issue = {
   rank: number
   description: string
   comments: Comment[]
+  mrs: MergeRequest[]
   /** A virtual group (No RMI, No Epic): not a Jira issue. */
   virtual?: true
 }
@@ -130,7 +134,7 @@ function generate(): Issue[] {
   let rank = 0
   const key = () => `SCHED-${next++}`
   const assignees = ['me', 'ana', 'ben', 'chloe', 'dev', 'eva', 'ana', 'ben', 'sam', undefined]
-  const add = (partial: Omit<Issue, 'key' | 'rank' | 'description' | 'comments' | 'status' | 'category'>, weights: [number, number, number]) => {
+  const add = (partial: Omit<Issue, 'key' | 'rank' | 'description' | 'comments' | 'mrs' | 'status' | 'category'>, weights: [number, number, number]) => {
     const [status, category] = statusFor(partial, weights)
     const issue: Issue = {
       ...partial,
@@ -139,6 +143,7 @@ function generate(): Issue[] {
       status,
       category,
       description: DESCRIPTION(partial.summary),
+      mrs: [],
       comments:
         rand() < 0.4
           ? [{ author: pick(['ana', 'ben', 'chloe']), at: '2026-12-03T10:12:00Z', body: 'Blocked on the rule-set API, should land tomorrow.' }]
@@ -180,6 +185,23 @@ function generate(): Issue[] {
     for (let w = 0; w < 3; w++) addWork(epic.key, [0.2, 0.4, 0.4])
   }
   for (let w = 0; w < 5; w++) addWork(undefined, [0, 0.5, 0.5])
+  // Merge requests, after everything else so the issues above stay the same.
+  let iid = 780
+  const repos = ['sched/scheduler-api', 'sched/scheduler-web', 'sched/compensation-engine']
+  const mr = (issue: Issue, state: MergeRequest['state'], draft?: true): MergeRequest => {
+    const repo = pick(repos)
+    const n = iid++
+    return { ref: `${repo}!${n}`, title: `${issue.key}: ${issue.summary}`, state, ...(draft && { draft }), url: `https://gitlab.example.com/${repo}/-/merge_requests/${n}` }
+  }
+  for (const issue of issues) {
+    if (issue.level > 0) continue
+    const r = rand()
+    if (issue.status === 'In Review') issue.mrs = r < 0.2 ? [mr(issue, 'merged'), mr(issue, 'opened')] : [mr(issue, 'opened')]
+    else if (issue.status === 'QA') issue.mrs = [mr(issue, 'merged')]
+    else if (issue.status === 'In Progress') issue.mrs = r < 0.45 ? [mr(issue, 'opened', true)] : []
+    else if (issue.status === 'Done') issue.mrs = r < 0.7 ? [mr(issue, 'merged')] : []
+    else if (r < 0.06) issue.mrs = [mr(issue, 'closed')]
+  }
   return issues
 }
 
@@ -197,6 +219,7 @@ const virtual = (key: string, summary: string, level: Level, parent?: string): I
   rank: Number.MAX_SAFE_INTEGER,
   description: '',
   comments: [],
+  mrs: [],
   virtual: true,
   ...(parent && { parent }),
 })

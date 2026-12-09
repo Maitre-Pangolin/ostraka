@@ -5,7 +5,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
-import { AssigneePicker, PriorityPicker, StatusPicker, TypeIcon } from './bits'
+import { AssigneePicker, MrChip, PriorityPicker, StatusPicker, TypeIcon } from './bits'
 import { buildTree, jiraUrl, person, useLeadStore } from './data'
 
 /** Just enough Markdown for the made-up descriptions: headings, bullets, bold. Jira's ADF would render here. */
@@ -107,6 +107,22 @@ export function SidePanel({ issueKey, onOpen, onClose }: { issueKey: string; onO
           </Field>
           <Field label="Priority">
             <PriorityPicker issue={issue} showName />
+          </Field>
+          <Field label="Merge requests">
+            {issue.mrs.length ? (
+              <ul className="flex flex-col gap-1 px-1 py-0.5">
+                {issue.mrs.map((mr) => (
+                  <li key={mr.ref} className="flex min-w-0 items-center gap-1.5">
+                    <MrChip mr={mr} />
+                    <span className="text-muted-foreground truncate text-xs" title={mr.ref}>
+                      {mr.ref.slice(0, mr.ref.indexOf('!'))}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <span className="text-muted-foreground px-1">None linked</span>
+            )}
           </Field>
           <Field label="Sprint">
             <span className={cn('px-1', !issue.sprint && 'text-muted-foreground')}>{issue.sprint ?? 'Backlog'}</span>

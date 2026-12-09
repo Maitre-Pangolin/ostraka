@@ -4,7 +4,7 @@ import { ArrowLeftRight, Check, RotateCcw, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
-import { Avatar, DOT, PriorityIcon } from './bits'
+import { Avatar, PriorityIcon, statusColour } from './bits'
 import { PEOPLE, PRIORITIES, type Category, type Issue, type IssueType, type Priority } from './data'
 
 export const GROUPS = ['status', 'who', 'prio', 'type'] as const
@@ -55,7 +55,7 @@ const STATUS_ORDER: [string, Category][] = [
 const TYPES: IssueType[] = ['RMI', 'Epic', 'Story', 'Task', 'Bug', 'Sub-task']
 
 const OPTIONS: Record<Group, Option[]> = {
-  status: STATUS_ORDER.map(([status, category]) => ({ value: status, label: status, icon: <span className={cn('size-1.5 rounded-full', DOT[category])} /> })),
+  status: STATUS_ORDER.map(([status, category]) => ({ value: status, label: status, icon: <span className={cn('size-2 rounded-full', statusColour(status, category))} /> })),
   who: [...PEOPLE.map((p) => ({ value: p.id, label: p.name, icon: <Avatar id={p.id} /> })), { value: 'none', label: 'Unassigned', icon: <Avatar id={undefined} /> }],
   prio: PRIORITIES.map((p: Priority) => ({ value: p, label: p, icon: <PriorityIcon priority={p} /> })),
   type: TYPES.map((t) => ({ value: t, label: t })),

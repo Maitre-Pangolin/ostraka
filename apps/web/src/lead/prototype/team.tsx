@@ -1,29 +1,27 @@
-// PROTOTYPE (#65), throwaway. Team, "Stacked load": one horizon at a time (Active sprint | Upcoming), switched at the
-// top. Each member is a section with their remaining count and load bar, their items under it, foldable; Upcoming
-// groups by future sprint, then Backlog. Two variants: flat rows with a short Epic label (A), or rows grouped under
-// their Epic (B).
+// PROTOTYPE (#65), throwaway. Team, "Stacked load, grouped by Epic": one horizon at a time (Active sprint | Upcoming),
+// switched at the top. Each member is a section with their remaining count and a load bar split by status, their work
+// under it grouped by Epic, foldable; Upcoming groups by future sprint, then Backlog, then Epic.
 import { ChevronRight, Zap } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { Avatar, PriorityPicker, StatusPicker, TypeIcon } from './bits'
+import { Avatar, MrChips, PriorityPicker, STATUS_COLOUR, StatusPicker, TypeIcon } from './bits'
 import { ACTIVE_SPRINT, SPRINT_DAYS_LEFT, TEAM, type Issue, type Tree } from './data'
-import { Context, memberWork, type MemberWork } from './team-work'
+import { memberWork, SPRINT_STATUSES, type MemberWork } from './team-work'
 
-export const TEAM_NAMES = { A: 'Flat rows', B: 'Grouped by Epic' } as const
-export type Grouping = 'flat' | 'epic'
+export const TEAM_NAME = 'Grouped by Epic'
 
 type Props = { tree: Tree; openKey?: string; onOpen: (key: string) => void }
-type ItemsProps = Props & { items: Issue[]; grouping: Grouping }
 
-export function Team({ tree, openKey, onOpen, grouping }: Props & { grouping: Grouping }) {
+export function Team({ tree, openKey, onOpen }: Props) {
   const [horizon, setHorizon] = useState<'sprint' | 'upcoming'>('sprint')
   const [folded, setFolded] = useState<Set<string>>(new Set())
   const members = [...TEAM.map((m) => ({ id: m.id as string | undefined, name: m.name })), { id: undefined, name: 'Unassigned' }]
   const works = members.map((m) => ({ ...m, work: memberWork(tree, m.id) }))
-  const max = Math.max(1, ...works.map(({ work }) => work.counts.todo + work.counts.doing + work.counts.done))
-  const remaining = works.reduce((sum, { work }) => sum + work.counts.todo + work.counts.doing, 0)
+  const max = Math.max(1, ...works.map(({ work }) => work.counts.total))
+  const remaining = works.reduce((sum, { work }) => sum + work.counts.remaining, 0)
   const upcoming = works.reduce((sum, { work }) => sum + work.counts.upcoming, 0)
+  const toggle = (name: string) => setFolded((set) => (set.has(name) ? new Set([...set].filter((n) => n !== name)) : new Set([...set, name])))
   return (
     <div className="flex flex-col">
       <div className="bg-background sticky top-0 z-10 flex items-center gap-2 border-b px-3 py-1.5 text-xs">
@@ -48,13 +46,13 @@ export function Team({ tree, openKey, onOpen, grouping }: Props & { grouping: Gr
               type="button"
               aria-expanded={!isFolded}
               className="hover:bg-muted/50 grid w-full grid-cols-[auto_auto_1fr_auto] items-center gap-2 px-3 py-2 text-left @md:grid-cols-[auto_auto_9rem_6rem_1fr_auto]"
-              onClick={() => setFolded((set) => (set.has(name) ? new Set([...set].filter((n) => n !== name)) : new Set([...set, name])))}
+              onClick={() => toggle(name)}
             >
               <ChevronRight className={cn('text-muted-foreground size-3.5 transition-transform', !isFolded && 'rotate-90')} />
               <Avatar id={id} size="md" />
               <span className="truncate text-sm font-medium">{name}</span>
               <span className="text-right text-sm tabular-nums" title="Stories, Tasks and Bugs not done">
-                <strong>{horizon === 'sprint' ? work.counts.todo + work.counts.doing : work.counts.upcoming}</strong>
+                <strong>{horizon === 'sprint' ? work.counts.remaining : work.counts.upcoming}</strong>
                 <span className="text-muted-foreground text-xs"> {horizon === 'sprint' ? 'remaining' : 'upcoming'}</span>
                 {horizon === 'sprint' && work.counts.openSubtasks > 0 && (
                   <span className="text-muted-foreground block text-[0.7rem] leading-3" title="Open Sub-tasks assigned to them, not counted in remaining">
@@ -65,9 +63,9 @@ export function Team({ tree, openKey, onOpen, grouping }: Props & { grouping: Gr
               {horizon === 'sprint' ? <LoadBar work={work} max={max} /> : <span className="hidden @md:block" />}
               {horizon === 'sprint' ? (
                 <span className="hidden items-center gap-2 text-xs tabular-nums @md:flex">
-                  <Count kind="done" n={work.counts.done} />
-                  <Count kind="doing" n={work.counts.doing} />
-                  <Count kind="todo" n={work.counts.todo} />
+                  {SPRINT_STATUSES.map((status) => (
+                    <Count key={status} status={status} n={work.counts.byStatus[status] ?? 0} />
+                  ))}
                 </span>
               ) : (
                 <span className="text-muted-foreground hidden text-xs @md:block">{work.upcoming.map((g) => `${g.name.replace('SNG ', '')} ${g.items.length}`).join(' · ')}</span>
@@ -77,7 +75,7 @@ export function Team({ tree, openKey, onOpen, grouping }: Props & { grouping: Gr
               <div className="pb-2">
                 {horizon === 'sprint' ? (
                   work.sprint.length ? (
-                    <Items items={work.sprint} grouping={grouping} tree={tree} openKey={openKey} onOpen={onOpen} />
+                    <ByEpic items={work.sprint} tree={tree} openKey={openKey} onOpen={onOpen} />
                   ) : (
                     <p className="text-muted-foreground px-10 text-xs">Nothing in this sprint.</p>
                   )
@@ -87,7 +85,7 @@ export function Team({ tree, openKey, onOpen, grouping }: Props & { grouping: Gr
                       <p className="text-muted-foreground px-10 pt-1 text-xs font-medium">
                         {group.name} · {group.items.length}
                       </p>
-                      <Items items={group.items} grouping={grouping} tree={tree} openKey={openKey} onOpen={onOpen} />
+                      <ByEpic items={group.items} tree={tree} openKey={openKey} onOpen={onOpen} />
                     </div>
                   ))
                 ) : (
@@ -102,17 +100,10 @@ export function Team({ tree, openKey, onOpen, grouping }: Props & { grouping: Gr
   )
 }
 
-/** The same three colours everywhere: bar segments, counts and legend. */
-const SEGMENT = {
-  done: { label: 'Done', className: 'bg-success' },
-  doing: { label: 'In progress', className: 'bg-primary' },
-  todo: { label: 'To do', className: 'bg-muted-foreground/45' },
-} as const
-
-function Count({ kind, n }: { kind: keyof typeof SEGMENT; n: number }) {
+function Count({ status, n }: { status: string; n: number }) {
   return (
-    <span className={cn('inline-flex items-center gap-1', !n && 'text-muted-foreground')} title={`${n} ${SEGMENT[kind].label.toLowerCase()}`}>
-      <span className={cn('size-2 rounded-sm', SEGMENT[kind].className)} />
+    <span className={cn('inline-flex items-center gap-1', !n && 'text-muted-foreground/60')} title={`${n} ${status}`}>
+      <span className={cn('size-2 rounded-sm', STATUS_COLOUR[status], !n && 'opacity-40')} />
       {n}
     </span>
   )
@@ -120,11 +111,14 @@ function Count({ kind, n }: { kind: keyof typeof SEGMENT; n: number }) {
 
 function Legend() {
   return (
-    <span className="text-muted-foreground hidden items-center gap-2.5 text-xs whitespace-nowrap @2xl:flex" title="Each bar is that person's Stories, Tasks and Bugs in the sprint; its length compares their load with the busiest person's">
-      {(Object.keys(SEGMENT) as (keyof typeof SEGMENT)[]).map((kind) => (
-        <span key={kind} className="inline-flex items-center gap-1">
-          <span className={cn('size-2 rounded-sm', SEGMENT[kind].className)} />
-          {SEGMENT[kind].label}
+    <span
+      className="text-muted-foreground hidden items-center gap-2.5 text-xs whitespace-nowrap @2xl:flex"
+      title="Each bar is that person's Stories, Tasks and Bugs in the sprint, by status; its length compares their load with the busiest person's"
+    >
+      {SPRINT_STATUSES.map((status) => (
+        <span key={status} className="inline-flex items-center gap-1">
+          <span className={cn('size-2 rounded-sm', STATUS_COLOUR[status])} />
+          {status}
         </span>
       ))}
       <span className="hidden @4xl:inline">· bar length = sprint load</span>
@@ -132,21 +126,22 @@ function Legend() {
   )
 }
 
-/** Sprint load: Done, then In progress, then To do, left to right; scaled to the busiest member so bars compare. */
+/** Sprint load by status, nearest to done on the left; scaled to the busiest member so bars compare. */
 function LoadBar({ work, max }: { work: MemberWork; max: number }) {
-  const { todo, doing, done } = work.counts
-  const pct = (n: number) => `${(n / max) * 100}%`
   return (
-    <span className="bg-muted/60 hidden h-2.5 overflow-hidden rounded-sm @md:flex" title={`${done} done · ${doing} in progress · ${todo} to do (Stories, Tasks, Bugs)`}>
-      <span className={SEGMENT.done.className} style={{ width: pct(done) }} />
-      <span className={SEGMENT.doing.className} style={{ width: pct(doing) }} />
-      <span className={SEGMENT.todo.className} style={{ width: pct(todo) }} />
+    <span
+      className="bg-muted/60 hidden h-2.5 overflow-hidden rounded-sm @md:flex"
+      title={SPRINT_STATUSES.map((status) => `${work.counts.byStatus[status] ?? 0} ${status}`).join(' · ')}
+    >
+      {SPRINT_STATUSES.map((status) => (
+        <span key={status} className={STATUS_COLOUR[status]} style={{ width: `${((work.counts.byStatus[status] ?? 0) / max) * 100}%` }} />
+      ))}
     </span>
   )
 }
 
-function Items({ items, grouping, tree, openKey, onOpen }: ItemsProps) {
-  if (grouping === 'flat') return items.map((item) => <Row key={item.key} item={item} tree={tree} open={openKey === item.key} onOpen={onOpen} showContext />)
+/** A member's items under their Epic, Epics in rank order, No Epic last. */
+function ByEpic({ items, tree, openKey, onOpen }: Props & { items: Issue[] }) {
   const epicOf = (item: Issue) => tree.ancestors(item.key).find((a) => a.level === 1 && !a.virtual)
   const groups = new Map<string, { epic?: Issue; items: Issue[] }>()
   for (const item of items) {
@@ -154,7 +149,7 @@ function Items({ items, grouping, tree, openKey, onOpen }: ItemsProps) {
     const key = epic?.key ?? 'none'
     groups.set(key, { epic, items: [...(groups.get(key)?.items ?? []), item] })
   }
-  const ordered = [...groups.values()].sort((a, b) => (a.epic?.rank ?? Infinity) - (b.epic?.rank ?? Infinity))
+  const ordered = [...groups.values()].toSorted((a, b) => (a.epic?.rank ?? Infinity) - (b.epic?.rank ?? Infinity))
   return ordered.map(({ epic, items: inEpic }) => {
     const rmi = epic && tree.ancestors(epic.key).find((a) => a.level === 2 && !a.virtual)
     const left = inEpic.filter((i) => i.level === 0 && i.category !== 'done').length
@@ -175,7 +170,7 @@ function Items({ items, grouping, tree, openKey, onOpen }: ItemsProps) {
         </div>
         <div className="border-border ml-11 border-l">
           {inEpic.map((item) => (
-            <Row key={item.key} item={item} tree={tree} open={openKey === item.key} onOpen={onOpen} indent="pl-3" />
+            <Row key={item.key} item={item} open={openKey === item.key} onOpen={onOpen} />
           ))}
         </div>
       </div>
@@ -183,15 +178,12 @@ function Items({ items, grouping, tree, openKey, onOpen }: ItemsProps) {
   })
 }
 
-/** Status and priority lead the row, so what matters scans down one edge; a short Epic label ends it (flat only). */
-function Row({ item, tree, open, onOpen, showContext, indent = 'pl-10' }: { item: Issue; tree: Tree; open: boolean; onOpen: (key: string) => void; showContext?: boolean; indent?: string }) {
-  const story = item.level === -1 ? tree.byKey.get(item.parent ?? '') : undefined
+/** Status and priority lead the row, so what matters scans down one edge; the item's MRs follow its title. */
+function Row({ item, open, onOpen }: { item: Issue; open: boolean; onOpen: (key: string) => void }) {
   return (
     <div
       className={cn(
-        'hover:bg-muted/50 grid items-center gap-2 py-0.5 pr-3 text-sm',
-        showContext ? 'grid-cols-[auto_auto_1fr] @3xl:grid-cols-[7rem_auto_auto_1fr_11rem]' : 'grid-cols-[auto_auto_1fr] @3xl:grid-cols-[7rem_auto_auto_1fr]',
-        indent,
+        'hover:bg-muted/50 grid grid-cols-[auto_auto_1fr] items-center gap-2 py-0.5 pr-3 pl-3 text-sm @3xl:grid-cols-[7rem_auto_auto_1fr]',
         item.category === 'done' && 'opacity-60',
         open && 'bg-primary/8',
       )}
@@ -209,13 +201,12 @@ function Row({ item, tree, open, onOpen, showContext, indent = 'pl-10' }: { item
         <TypeIcon issue={item} />
         <span className="text-muted-foreground hidden font-mono text-xs @md:inline">{item.key}</span>
       </span>
-      <span className="flex min-w-0 items-baseline gap-1.5">
+      <span className="flex min-w-0 items-center gap-2">
         <button type="button" className={cn('min-w-0 truncate text-left outline-none hover:underline focus-visible:underline', item.category === 'done' && 'line-through')} onClick={() => onOpen(item.key)}>
           {item.summary}
         </button>
-        {story && !showContext && <span className="text-muted-foreground hidden shrink-[2] truncate text-xs @2xl:inline">↳ {story.summary}</span>}
+        <MrChips mrs={item.mrs} />
       </span>
-      {showContext && <Context tree={tree} issue={item} compact className="hidden @3xl:block" />}
     </div>
   )
 }

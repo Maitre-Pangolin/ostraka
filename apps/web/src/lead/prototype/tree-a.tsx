@@ -5,7 +5,7 @@ import { ChevronRight, ChevronsDownUp } from 'lucide-react'
 import { useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { AssigneePicker, PriorityPicker, StatusPicker, TypeIcon } from './bits'
+import { AssigneePicker, MrChips, PriorityPicker, StatusPicker, TypeIcon } from './bits'
 import type { Issue, Level, Tree } from './data'
 import { LEVELS, LEVEL_NAME, useExpansion, type Expansion } from './expansion'
 
@@ -37,10 +37,11 @@ export function TreeA({ tree, openKey, onOpen }: Props) {
         <span className="text-muted-foreground hidden truncate @3xl:inline">Hover a row for its own levels · ⌥-click a chevron to open all under it</span>
       </div>
       <div role="treegrid" aria-label="RMIs" className="text-sm">
-        <div className="text-muted-foreground grid grid-cols-[1fr_auto] items-center gap-2 border-b px-3 py-1 text-xs @md:grid-cols-[1fr_3rem_7rem_1.75rem_1.5rem] @2xl:grid-cols-[1fr_3.5rem_7rem_8.5rem_1.5rem]">
+        <div className="text-muted-foreground grid grid-cols-[1fr_auto] items-center gap-2 border-b px-3 py-1 text-xs @md:grid-cols-[1fr_3rem_7rem_4.5rem_1.75rem_1.5rem] @2xl:grid-cols-[1fr_3.5rem_7rem_5.5rem_8.5rem_1.5rem]">
           <span>Item</span>
           <span className="hidden text-right @md:block">Done</span>
           <span className="hidden @md:block">Status</span>
+          <span className="hidden @md:block">MR</span>
           <span className="hidden @md:block"><span className="@2xl:hidden" title="Assignee">Who</span><span className="hidden @2xl:inline">Assignee</span></span>
           <span className="sr-only @md:not-sr-only">Prio</span>
         </div>
@@ -64,7 +65,7 @@ function Rows({ issue, depth, tree, ex, openKey, onOpen }: Props & { issue: Issu
         role="row"
         aria-expanded={kids.length ? open : undefined}
         className={cn(
-          'group/row hover:bg-muted/60 grid grid-cols-[1fr_auto] items-center gap-2 px-3 py-0.5 @md:grid-cols-[1fr_3rem_7rem_1.75rem_1.5rem] @2xl:grid-cols-[1fr_3.5rem_7rem_8.5rem_1.5rem]',
+          'group/row hover:bg-muted/60 grid grid-cols-[1fr_auto] items-center gap-2 px-3 py-0.5 @md:grid-cols-[1fr_3rem_7rem_4.5rem_1.75rem_1.5rem] @2xl:grid-cols-[1fr_3.5rem_7rem_5.5rem_8.5rem_1.5rem]',
           issue.level === 2 && 'bg-muted/30 border-t font-medium',
           shown === 'dim' && 'opacity-55',
           openKey === issue.key && 'bg-primary/8',
@@ -93,6 +94,9 @@ function Rows({ issue, depth, tree, ex, openKey, onOpen }: Props & { issue: Issu
         <span className="text-muted-foreground hidden text-right text-xs tabular-nums @md:block">{total ? `${done}/${total}` : ''}</span>
         <span className="hidden min-w-0 text-xs @md:block">
           <StatusPicker issue={issue} />
+        </span>
+        <span className="hidden min-w-0 @md:block">
+          <MrChips mrs={issue.mrs} compact />
         </span>
         <span className="hidden min-w-0 text-xs @md:block">
           <AssigneePicker issue={issue} showName="wide" />
