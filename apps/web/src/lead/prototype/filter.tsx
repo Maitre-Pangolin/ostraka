@@ -61,7 +61,7 @@ const OPTIONS: Record<Group, Option[]> = {
   prio: PRIORITIES.map((p: Priority) => ({ value: p, label: p, icon: <PriorityIcon priority={p} /> })),
   type: TYPES.map((t) => ({ value: t, label: t })),
 }
-/** A component, not a class picked at load, so the dot follows the prototype's palette switch. */
+/** The status's dot, as everywhere in the Lead section. */
 function StatusDot({ status, category }: { status: string; category: Category }) {
   return <span className={cn('size-2 rounded-full', statusColour(status, category))} />
 }
