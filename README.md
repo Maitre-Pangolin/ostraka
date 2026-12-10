@@ -106,7 +106,7 @@ Once installed, the app runs in the background, with no terminal. These drive th
 
 - `ostraka stop` stops it cleanly: pending changes are committed as a Snapshot, then it exits and stays stopped until the next login or `ostraka start`. It waits up to 15 s for that.
 - `ostraka start` starts it (and loads the LaunchAgent again if it was turned off).
-- `ostraka restart` restarts it, Snapshot first, after a changed Keychain item or `config.yml`.
+- `ostraka restart` restarts it, Snapshot first, after a changed Keychain item or `config.yml` (for a Keychain item, Refresh in the top bar is enough).
 - `ostraka status` says which copy is installed, whether it runs in the background and its pid, or whether an `ostraka serve` in a terminal answers instead; it exits 1 when nothing runs.
 
 A crash restarts it on its own. `ostraka serve` in a terminal stops the same clean way on Ctrl+C.
@@ -182,7 +182,7 @@ slack:
 
 ## Credentials
 
-The GitLab and Jira tokens for the work overview live only in the macOS Keychain, and only the app server reads them, once when it starts. The CLI and agents never do. Backups don't use the Keychain at all: `ostraka backup` and `ostraka init --from` let git sign in as it does for you ([Back it up](#back-it-up)). Create each item with `-T ""` so that no app is trusted to read it silently: every read, including an agent running `security find-generic-password`, shows a prompt. Expect one prompt per item when the server starts.
+The GitLab and Jira tokens for the work overview live only in the macOS Keychain, and only the app server reads them: when it starts, and again when you click Refresh (↻) in the top bar, which also polls GitLab and Jira at once. The CLI and agents never do. Backups don't use the Keychain at all: `ostraka backup` and `ostraka init --from` let git sign in as it does for you ([Back it up](#back-it-up)). Create each item with `-T ""` so that no app is trusted to read it silently: every read, including an agent running `security find-generic-password`, shows a prompt. Expect one prompt per item when the server starts, and on each Refresh. Denying one keeps the token the server already holds.
 
 Paste each token at the silent `read` prompt. Don't let `security` prompt for it itself (`-w` with no value): that prompt silently truncates long tokens, and Atlassian's are about 190 characters, which then shows up as a bare 401.
 

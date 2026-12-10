@@ -95,7 +95,8 @@ export function jiraConnection(jira: Config['jira'], token: Secret | undefined) 
 
 export type JiraOptions = {
   fetch: Fetch
-  token: Secret | undefined
+  /** Read before each poll, so a token read again from the Keychain (Refresh) applies at once. */
+  token: () => Secret | undefined
   /** The `jira` section of config.yml, read before each poll so an edit applies without a restart. */
   config: () => Promise<Config['jira']>
   now: () => number
@@ -109,7 +110,7 @@ export function jiraSource({ fetch, token, config, now }: JiraOptions): Activity
     rates: JIRA_RATES.sprint,
     async run() {
       const jira = (await config()) ?? {}
-      const { api, authorization } = jiraConnection(jira, token)
+      const { api, authorization } = jiraConnection(jira, token())
 
       if (!sprintField) {
         const fields = await getJson<Field[]>(fetch, `${api}/field`, 'Jira', { headers: { authorization, accept: 'application/json' } })

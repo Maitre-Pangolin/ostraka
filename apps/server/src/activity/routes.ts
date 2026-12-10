@@ -2,7 +2,10 @@
 import { Hono } from 'hono'
 import type { Activity } from './poller.ts'
 
-export function activityRoutes(activity: Activity) {
+/** Reads the GitLab and Jira tokens from the Keychain again (`liveCredentials().reload`). */
+export type ReloadCredentials = () => Promise<void>
+
+export function activityRoutes(activity: Activity, reloadCredentials?: ReloadCredentials) {
   const routes = new Hono()
 
   // Each Activity source's latest data, or why it is failing or off.
@@ -16,6 +19,14 @@ export function activityRoutes(activity: Activity) {
     }
     activity.setVisibility(body.client, body.visible)
     return c.body(null, 204)
+  })
+
+  // Refresh: the tokens read from the Keychain again (one prompt per item), then every source polled at once. Answers
+  // with the statuses after it, as `GET /` would.
+  routes.post('/refresh', async (c) => {
+    await reloadCredentials?.()
+    await activity.refresh()
+    return c.json({ sources: activity.statuses() })
   })
 
   return routes

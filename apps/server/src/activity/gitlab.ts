@@ -115,7 +115,8 @@ function mergeRequest(node: MrNode, me: string, base: string): MergeRequest {
 
 export type GitLabOptions = {
   fetch: Fetch
-  token: Secret | undefined
+  /** Read before each poll, so a token read again from the Keychain (Refresh) applies at once. */
+  token: () => Secret | undefined
   /** `gitlab.base_url` from config.yml, read before each poll so an edit applies without a restart. */
   baseUrl: () => Promise<string | undefined>
 }
@@ -128,7 +129,7 @@ export function gitlabConnection(base: string | undefined, token: Secret | undef
 }
 
 export function gitlabSource({ fetch, token, baseUrl }: GitLabOptions): ActivitySource<GitLabOverview> {
-  const connection = async () => gitlabConnection(await baseUrl(), token)
+  const connection = async () => gitlabConnection(await baseUrl(), token())
 
   const mergeRequests: Job<GitLabOverview> = {
     rates: GITLAB_RATES.mergeRequests,

@@ -8,7 +8,7 @@ import { createApp, HOSTNAME, PORT } from './app.ts'
 import { contentEvents } from './content-events.ts'
 import { referenceLookup } from './references.ts'
 import { startSearch } from './search.ts'
-import { readCredentials, type Keychain } from './keychain.ts'
+import { liveCredentials, type Keychain } from './keychain.ts'
 
 export const DEFAULT_WEB_DIST = fileURLToPath(new URL('../../web/dist', import.meta.url))
 
@@ -34,7 +34,7 @@ export type RunningServer = {
 }
 
 /**
- * Reads the Keychain items once, makes the content folder a git repo if needed, then starts the server on
+ * Reads the Keychain items (again only on Refresh), makes the content folder a git repo if needed, then starts the server on
  * 127.0.0.1 only; resolves once it is listening.
  */
 export async function startServer({
@@ -47,7 +47,8 @@ export async function startServer({
   snapshots: snapshotTiming,
   fetch = globalThis.fetch,
 }: StartOptions): Promise<RunningServer> {
-  const credentials = await readCredentials(keychain, warn)
+  // Read again, in place, when the app asks for a Refresh.
+  const { credentials, reload: reloadCredentials } = await liveCredentials(keychain, warn)
   const content = { env, homeDir }
   // Snapshots stay on this machine: nothing in the server talks to the remote (`ostraka backup` pushes).
   const snapshots = await startAutoSnapshots({ ...content, ...snapshotTiming })
@@ -64,6 +65,7 @@ export async function startServer({
     webDist,
     content,
     credentials,
+    reloadCredentials,
     onContentChange: snapshots.changed,
     events,
     activity,

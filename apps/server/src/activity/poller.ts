@@ -51,6 +51,11 @@ export type Activity = {
   connect(client: string): () => void
   /** A connected window became visible or hidden. Sources poll at their visible rates while any window is visible. */
   setVisibility(client: string, visible: boolean): void
+  /**
+   * Runs every active job now, rather than when due (the app's Refresh), and resolves once they have answered. A source
+   * holding back for `Retry-After` keeps waiting; a job already running is left to finish.
+   */
+  refresh(): Promise<void>
 }
 
 /** A source that is not set up (no base URL, no token): it is off, not failing, and holds no data. */
@@ -211,6 +216,19 @@ export function activityPoller({ sources, clock }: { sources: ActivitySource<any
     setVisibility(client, isVisible) {
       const window = windows.get(client)
       if (window) changeWindows(() => (window.visible = isVisible))
+    },
+    async refresh() {
+      if (!started) return
+      const runs: Promise<void>[] = []
+      for (const state of states) {
+        if ((state.notBefore ?? 0) > clock.now()) continue
+        for (const jobState of state.jobs) {
+          if (!jobState.active || jobState.running) continue
+          jobState.cancel?.()
+          runs.push(run(state, jobState))
+        }
+      }
+      await Promise.all(runs)
     },
   }
 }

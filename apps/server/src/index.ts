@@ -6,12 +6,14 @@ export { workOverview, type WorkOverviewOptions } from './activity/work-overview
 export { createApp, HOSTNAME, PORT, type AppOptions } from './app.ts'
 export {
   KEYCHAIN_ITEMS,
+  liveCredentials,
   macKeychain,
   readCredentials,
   Secret,
   type CredentialName,
   type Credentials,
   type Keychain,
+  type LiveCredentials,
   type RunSecurity,
 } from './keychain.ts'
 export type { ContentEvents } from './content-events.ts'
