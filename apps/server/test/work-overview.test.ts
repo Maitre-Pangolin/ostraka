@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { createApp, readCredentials, startServer, workOverview, type ContentEvents } from '../src/index.ts'
+import { createApp, liveCredentials, startServer, workOverview, type ContentEvents } from '../src/index.ts'
 import { fakeClock, fakeFetch, type FakeResponse } from './fake-clock.ts'
 import { fakeKeychain, TOKENS } from './fake-keychain.ts'
 
@@ -81,11 +81,14 @@ async function setup(respond: Parameters<typeof fakeFetch>[0], { items = TOKENS 
   const time = fakeClock()
   const gitlab = fakeFetch(respond)
   const content = { env: { OSTRAKA_HOME: join(home, 'content') }, homeDir: home }
-  const credentials = await readCredentials(fakeKeychain(items).keychain)
+  // A copy the test may change, as the user would change the Keychain; the fake reads it at each read.
+  const keychainItems = { ...items }
+  const { keychain, reads } = fakeKeychain(keychainItems)
+  const { credentials, reload: reloadCredentials } = await liveCredentials(keychain)
   const activity = workOverview({ fetch: gitlab.fetch, clock: time.clock, credentials, content })
   const contentChanges: string[] = []
   const onContentChange = () => void contentChanges.push('changed')
-  const app = createApp({ webDist: '/nonexistent', content, credentials, activity, events: noEvents, onContentChange })
+  const app = createApp({ webDist: '/nonexistent', content, credentials, reloadCredentials, activity, events: noEvents, onContentChange })
   activity.start()
   stops.push(() => activity.stop())
   const get = async () => {
@@ -110,9 +113,21 @@ async function setup(respond: Parameters<typeof fakeFetch>[0], { items = TOKENS 
     }
     return { reader, show: () => report(true), hide: () => report(false), close: () => reader.cancel() }
   }
+  /** The app's Refresh button. */
+  const refresh = async () => {
+    const res = await app.request('/api/activity/refresh', {
+      method: 'POST',
+      headers: { host: '127.0.0.1:4747', origin: 'http://127.0.0.1:4747' },
+    })
+    expect(res.status).toBe(200)
+    return (await res.json()) as { sources: Record<string, any>[] }
+  }
   return {
     app,
     time,
+    keychainItems,
+    reads,
+    refresh,
     calls: gitlab.calls,
     get,
     openWindow,
@@ -386,6 +401,50 @@ describe('work overview: GitLab', () => {
       expect(graphqlCalls(calls)).toBe(2)
       await time.advance(2 * MINUTE)
       expect(graphqlCalls(calls)).toBe(3)
+    })
+  })
+
+  describe('Refresh', () => {
+    it('polls at once rather than when due, and answers with the new statuses', async () => {
+      const { time, calls, refresh, contentChanges } = await setup(answer)
+      await time.advance(MINUTE)
+      expect(graphqlCalls(calls)).toBe(1)
+      const { sources } = await refresh()
+      expect(graphqlCalls(calls)).toBe(2)
+      expect(sources.find((s) => s.source === 'gitlab')).toMatchObject({ state: 'ok', updatedAt: new Date(time.clock.now()).toISOString() })
+      expect(contentChanges).toEqual([])
+      // The schedule starts again from the Refresh: hidden, 10 min after it.
+      await time.advance(9 * MINUTE)
+      expect(graphqlCalls(calls)).toBe(2)
+      await time.advance(MINUTE)
+      expect(graphqlCalls(calls)).toBe(3)
+    })
+
+    it('reads the Keychain again, so a token added or changed since startup applies at once', async () => {
+      const { time, calls, refresh, reads, keychainItems } = await setup(answer, { items: {} })
+      await time.advance(MINUTE)
+      expect(calls).toEqual([])
+      expect(reads).toEqual(['ostraka-gitlab', 'ostraka-jira'])
+
+      keychainItems['ostraka-gitlab'] = TOKENS['ostraka-gitlab']
+      const { sources } = await refresh()
+      expect(reads).toEqual(['ostraka-gitlab', 'ostraka-jira', 'ostraka-gitlab', 'ostraka-jira'])
+      expect(sources.find((s) => s.source === 'gitlab')).toMatchObject({ state: 'ok' })
+      expect(new Headers(calls[0]!.init.headers).get('authorization')).toBe(`Bearer ${TOKENS['ostraka-gitlab']}`)
+
+      keychainItems['ostraka-gitlab'] = 'glpat-ROTATEDtoken'
+      await refresh()
+      expect(new Headers(calls.at(-1)!.init.headers).get('authorization')).toBe('Bearer glpat-ROTATEDtoken')
+    })
+
+    it('keeps waiting while GitLab has asked to wait (Retry-After)', async () => {
+      let limited = true
+      const { time, calls, refresh } = await setup((url) => (limited ? { status: 429, headers: { 'retry-after': '600' } } : answer(url)))
+      await time.advance(0)
+      expect(calls).toHaveLength(1)
+      limited = false
+      await refresh()
+      expect(calls).toHaveLength(1)
     })
   })
 

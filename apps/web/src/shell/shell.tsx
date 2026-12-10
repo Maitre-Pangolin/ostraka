@@ -4,7 +4,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { BackupWarning } from '@/backup/backup-warning'
 import { SearchDialog } from '@/search/search-dialog'
-import { SourceChips, WorkCounts, WorkDetails } from '@/work/work-overview'
+import { RefreshWork, SourceChips, WorkCounts, WorkDetails } from '@/work/work-overview'
 import { Rail } from './rail'
 
 /** Rail on the left; on the right the top bar over the current view. The content area is the container-query root. */
@@ -36,6 +36,7 @@ function TopBar() {
     <header aria-label="Work overview" className="bg-muted/40 shrink-0 border-b">
       <div className="flex h-9 min-w-0 items-center gap-3 px-3 text-xs">
         <WorkCounts expanded={expanded} onToggle={() => setExpanded(!expanded)} />
+        <RefreshWork />
         <SourceChips />
         <BackupWarning />
       </div>

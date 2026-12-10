@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { inspect } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { createApp, macKeychain, readCredentials, startServer, type RunSecurity } from '../src/index.ts'
+import { createApp, liveCredentials, macKeychain, readCredentials, startServer, type RunSecurity } from '../src/index.ts'
 import { fakeKeychain, TOKENS } from './fake-keychain.ts'
 
 let home: string
@@ -57,6 +57,42 @@ describe('startServer', () => {
     )
     expect(Object.keys(credentials)).toEqual(['gitlab'])
     expect(warnings).toEqual([expect.stringMatching(/ostraka-jira/)])
+  })
+})
+
+describe('liveCredentials', () => {
+  it('reads every item again on reload, dropping one gone from the Keychain', async () => {
+    const items: Record<string, string> = { ...TOKENS }
+    const { keychain, reads } = fakeKeychain(items)
+    const { credentials, reload } = await liveCredentials(keychain)
+    expect(credentials.jira?.reveal()).toBe(TOKENS['ostraka-jira'])
+    delete items['ostraka-jira']
+    items['ostraka-gitlab'] = 'glpat-ROTATEDtoken'
+    await reload()
+    expect(reads).toHaveLength(4)
+    expect(credentials.jira).toBeUndefined()
+    expect(credentials.gitlab?.reveal()).toBe('glpat-ROTATEDtoken')
+  })
+
+  it('keeps a token it cannot read again (prompt denied), and shares one reload between callers', async () => {
+    let denied = false
+    let reads = 0
+    const warnings: string[] = []
+    const { credentials, reload } = await liveCredentials(
+      {
+        async read(service) {
+          reads++
+          if (denied) throw new Error('denied')
+          return TOKENS[service as keyof typeof TOKENS]
+        },
+      },
+      (message) => warnings.push(message),
+    )
+    denied = true
+    await Promise.all([reload(), reload()])
+    expect(reads).toBe(4)
+    expect(credentials.gitlab?.reveal()).toBe(TOKENS['ostraka-gitlab'])
+    expect(warnings).toEqual([expect.stringMatching(/ostraka-gitlab/), expect.stringMatching(/ostraka-jira/)])
   })
 })
 

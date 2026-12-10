@@ -12,6 +12,7 @@ import {
   GitPullRequest,
   GitPullRequestArrow,
   LoaderCircle,
+  RefreshCw,
   Ticket,
   type LucideIcon,
 } from 'lucide-react'
@@ -24,6 +25,7 @@ import { CATEGORY_DOT } from '@/references/status'
 import {
   SOURCE_LABEL,
   useActivity,
+  useRefreshWork,
   useWorkSources,
   type GitLabOverview,
   type JiraOverview,
@@ -105,6 +107,32 @@ export function WorkCounts({ expanded, onToggle }: { expanded: boolean; onToggle
       )}
       <ChevronDown className={cn('size-3.5 shrink-0 transition-transform motion-reduce:transition-none', expanded && 'rotate-180')} />
     </button>
+  )
+}
+
+/**
+ * Refresh, after the counts: the server reads the tokens from the Keychain again (a macOS prompt per item) and polls
+ * GitLab and Jira at once. Spins while it waits; a failure is one `destructive` line after it.
+ */
+export function RefreshWork() {
+  const refresh = useRefreshWork()
+  const label = 'Refresh GitLab and Jira'
+  return (
+    <>
+      <Tooltip>
+        <TooltipTrigger
+          render={<button type="button" />}
+          aria-label={label}
+          disabled={refresh.isPending}
+          onClick={() => refresh.mutate()}
+          className="text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring/50 -mx-1.5 flex size-7 shrink-0 items-center justify-center rounded-md outline-none focus-visible:ring-3 disabled:pointer-events-none"
+        >
+          <RefreshCw className={cn('size-3.5', refresh.isPending && 'motion-safe:animate-spin')} />
+        </TooltipTrigger>
+        <TooltipContent className="max-w-72">{label}. Reads their tokens from the Keychain again: macOS asks once per item.</TooltipContent>
+      </Tooltip>
+      {refresh.error && <span className="text-destructive min-w-0 truncate">Refresh failed: {refresh.error.message}</span>}
+    </>
   )
 }
 

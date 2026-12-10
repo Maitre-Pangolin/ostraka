@@ -5,7 +5,7 @@ import type { ContentOptions } from '@ostraka/core'
 import { Hono } from 'hono'
 import { streamSSE } from 'hono/streaming'
 import { activityPoller, type Activity } from './activity/poller.ts'
-import { activityRoutes } from './activity/routes.ts'
+import { activityRoutes, type ReloadCredentials } from './activity/routes.ts'
 import { backupRoutes } from './backups.ts'
 import { contentEvents, type ContentEvents } from './content-events.ts'
 import type { Credentials } from './keychain.ts'
@@ -30,8 +30,10 @@ export type AppOptions = {
   content?: ContentOptions
   /** Called after each successful write to content through the API; the server schedules a Snapshot from it. */
   onContentChange?: () => void
-  /** Read from the Keychain once at startup. Routes may say whether one exists, never return it. */
+  /** Read from the Keychain at startup and on Refresh. Routes may say whether one exists, never return it. */
   credentials?: Credentials
+  /** Reads `credentials` from the Keychain again, in place (`liveCredentials().reload`), on Refresh. None by default. */
+  reloadCredentials?: ReloadCredentials
   /** Changes to the content folder, sent to the browser as live updates; shared with the server's other listeners. */
   events?: ContentEvents
   /** The work overview's pollers (`workOverview()`), started by the caller. None by default, so nothing is polled. */
@@ -52,6 +54,7 @@ export function createApp({
   webDist,
   content = {},
   credentials = {},
+  reloadCredentials,
   onContentChange,
   events = contentEvents(content),
   activity = activityPoller({ sources: [], clock: { now: Date.now, setTimeout: () => () => {} } }),
@@ -76,7 +79,7 @@ export function createApp({
   })
 
   // Every API write goes through core to the content folder, so a successful one means the content changed;
-  // except the work overview's, which only report a window's visibility.
+  // except the work overview's, which only report a window's visibility or ask for a Refresh.
   app.use('/api/*', async (c, next) => {
     await next()
     if (!SAFE_METHODS.has(c.req.method) && c.res.ok && !changesNoContent(c.req.path)) onContentChange?.()
@@ -117,7 +120,7 @@ export function createApp({
   )
 
   app.route('/api/backup', backupRoutes(content))
-  app.route('/api/activity', activityRoutes(activity))
+  app.route('/api/activity', activityRoutes(activity, reloadCredentials))
   app.route('/api/settings', settingsRoutes(content, credentials))
   app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404))
 

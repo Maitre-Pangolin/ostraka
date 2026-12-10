@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 
-/** The Keychain items the server reads at startup, by service name. Created with `-T ""` (see README). */
+/** The Keychain items the server reads at startup, and again on Refresh, by service name. Created with `-T ""` (see README). */
 export const KEYCHAIN_ITEMS = {
   gitlab: 'ostraka-gitlab',
   jira: 'ostraka-jira',
@@ -48,16 +48,41 @@ export type Credentials = Readonly<Partial<Record<CredentialName, Secret>>>
 
 /** Reads every item once, one after the other (each read may prompt). A missing or unreadable item is left out. */
 export async function readCredentials(keychain: Pick<Keychain, 'read'>, warn: (message: string) => void = () => {}): Promise<Credentials> {
-  const credentials: Partial<Record<CredentialName, Secret>> = {}
-  for (const [name, service] of Object.entries(KEYCHAIN_ITEMS) as [CredentialName, string][]) {
-    try {
-      const value = await keychain.read(service)
-      if (value) credentials[name] = new Secret(value)
-    } catch (error) {
-      warn(`Could not read Keychain item ${service}: ${error instanceof Error ? error.message : String(error)}`)
+  const { credentials } = await liveCredentials(keychain, warn)
+  return Object.freeze({ ...credentials })
+}
+
+export type LiveCredentials = {
+  /** The tokens the server holds, changed in place by `reload`: read a token from it at each use, never keep one. */
+  credentials: Credentials
+  /**
+   * Reads every item again (one prompt each). A token that is gone from the Keychain is dropped; one that cannot be
+   * read (the prompt denied, the Keychain locked) is kept as it was. Calls made while one runs share it.
+   */
+  reload(): Promise<void>
+}
+
+/** Reads every item once, as `readCredentials`, and can read them again on demand (the app's Refresh). */
+export async function liveCredentials(
+  keychain: Pick<Keychain, 'read'>,
+  warn: (message: string) => void = () => {},
+): Promise<LiveCredentials> {
+  const held: Partial<Record<CredentialName, Secret>> = {}
+  const readAll = async () => {
+    for (const [name, service] of Object.entries(KEYCHAIN_ITEMS) as [CredentialName, string][]) {
+      try {
+        const value = await keychain.read(service)
+        if (value) held[name] = new Secret(value)
+        else delete held[name]
+      } catch (error) {
+        warn(`Could not read Keychain item ${service}: ${error instanceof Error ? error.message : String(error)}`)
+      }
     }
   }
-  return Object.freeze(credentials)
+  let reading: Promise<void> | undefined
+  const reload = () => (reading ??= readAll().finally(() => (reading = undefined)))
+  await reload()
+  return { credentials: held, reload }
 }
 
 export type RunSecurity = (args: string[]) => Promise<{ code: number; stdout: string }>
@@ -74,7 +99,7 @@ const runSecurity: RunSecurity = (args) =>
 
 /**
  * The login Keychain through `security find-generic-password -w`. Items created with `-T ""` make macOS
- * prompt on every read, so this runs once per server start. Error messages never include the output.
+ * prompt on every read, so this runs once per server start, and again only when asked (the app's Refresh). Error messages never include the output.
  */
 export function macKeychain(run: RunSecurity = runSecurity): Keychain {
   return {

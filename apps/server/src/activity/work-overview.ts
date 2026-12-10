@@ -21,8 +21,8 @@ export function workOverview({ fetch, credentials, content = {}, clock = systemC
   return activityPoller({
     clock,
     sources: [
-      gitlabSource({ fetch, token: credentials.gitlab, baseUrl: async () => (await config()).gitlab?.base_url }),
-      jiraSource({ fetch, token: credentials.jira, config: async () => (await config()).jira, now: clock.now }),
+      gitlabSource({ fetch, token: () => credentials.gitlab, baseUrl: async () => (await config()).gitlab?.base_url }),
+      jiraSource({ fetch, token: () => credentials.jira, config: async () => (await config()).jira, now: clock.now }),
     ],
   })
 }

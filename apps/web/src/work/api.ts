@@ -1,7 +1,7 @@
 // The work overview over the server API. The server polls GitLab and Jira on its own schedule and says
 // when a source changed over live updates (`{ kind: 'activity', id }`), which invalidates `['activity']`.
-import { useQuery } from '@tanstack/react-query'
-import { request } from '@/lib/api'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { post, request } from '@/lib/api'
 
 /** A pipeline status as GitLab spells it: `running`, `pending`, `success`, `failed`, `canceled`… */
 export type PipelineStatus = string
@@ -63,6 +63,19 @@ export const SOURCE_LABEL: Record<string, string> = { gitlab: 'GitLab', jira: 'J
 
 export function useActivity() {
   return useQuery({ queryKey: ['activity'], queryFn: () => request<{ sources: SourceStatus[] }>('/activity') })
+}
+
+/**
+ * Refresh: the server reads the GitLab and Jira tokens from the Keychain again (one macOS prompt per item), polls both
+ * at once and answers with the statuses after it. Settings shows which Keychain items were found, so it refetches.
+ */
+export function useRefreshWork() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => post<{ sources: SourceStatus[] }>('/activity/refresh'),
+    onSuccess: (answer) => queryClient.setQueryData(['activity'], answer),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['settings'] }),
+  })
 }
 
 /** GitLab's and Jira's statuses, from the one `['activity']` query. */
