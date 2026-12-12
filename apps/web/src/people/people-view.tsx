@@ -4,7 +4,7 @@
 // the app has no access to Slack, Jira or GitLab users.
 import { foldText, mentionToken, personIdFromName } from '@ostraka/core/mentions'
 import { isStubPerson, PERSON_ID, type PersonIdentities } from '@ostraka/core/person-schema'
-import { Eye, EyeOff, Merge, Pencil, Search } from 'lucide-react'
+import { Eye, EyeOff, Merge, Pencil, Search, UserRoundMinus, UsersRound } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -212,6 +212,7 @@ function PersonRow({
         )}
         {stub && <PersonPill>Incomplete</PersonPill>}
         {person.ignored && <PersonPill>Ignored</PersonPill>}
+        {person.team && <PersonPill className="border-primary/40 text-primary">Team</PersonPill>}
         <span className="flex-1" />
         <ContactActions person={person} size="xs" keepPlaces />
         {/* A fixed width, so the buttons before it line up from card to card. */}
@@ -226,6 +227,15 @@ function PersonRow({
             </>
           )}
         </span>
+        <button
+          type="button"
+          aria-label={person.team ? `Take ${person.name} off the team` : `Add ${person.name} to the team`}
+          title={person.team ? 'Take off the team' : 'Add to the team'}
+          className={ROW_ACTION}
+          onClick={() => save('the team', { team: !person.team })}
+        >
+          {person.team ? <UserRoundMinus className="size-3.5" /> : <UsersRound className="size-3.5" />}
+        </button>
         <button
           type="button"
           aria-label={`Rename ${mentionToken(person.id)}`}

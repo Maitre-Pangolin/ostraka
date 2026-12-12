@@ -117,18 +117,20 @@ export async function refreshPerson(id: string, identities: PersonIdentities, op
 }
 
 /**
- * Edits a Person in place, as the People view does: a name, aliases (the name itself and repeats left out) and
- * identities, each one given replacing the stored one and an identity given as null cleared. The id changes only
+ * Edits a Person in place, as the People view does: a name, aliases (the name itself and repeats left out), the team
+ * flag and identities, each one given replacing the stored one and an identity given as null cleared. The id changes only
  * through `renamePerson`, which rewrites their Mentions.
  */
 export async function editPerson(id: string, edit: PersonEdit, options: PeopleOptions = {}): Promise<Person> {
-  const { name, aliases, ...identities } = PersonEditSchema.parse(edit)
+  const { name, aliases, team, ...identities } = PersonEditSchema.parse(edit)
   return updatePeople(options, (file) => {
     const at = file.people.findIndex((person) => person.id === id)
     if (at < 0) throw new PersonNotFoundError(`No Person ${id} in the People directory.`)
     const person: Person = { ...file.people[at]! }
     if (name !== undefined) person.name = name
     if (aliases !== undefined) person.aliases = aliases
+    if (team === true) person.team = true
+    else if (team === false) delete person.team
     person.aliases = [...new Set(person.aliases)].filter((alias) => alias !== person.name)
     for (const [key, value] of Object.entries(identities) as [keyof PersonIdentities, string | null | undefined][]) {
       if (value === null) delete person[key]

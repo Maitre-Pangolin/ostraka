@@ -19,11 +19,13 @@ const holds = (data: unknown, { id, version }: LiveChange) =>
  */
 export async function applyChange(queryClient: QueryClient, change: LiveChange): Promise<void> {
   if (change.id !== undefined && change.version !== undefined) await ownWritesTo(`/${change.kind}/${encodeURIComponent(change.id)}`)
+  // The work overview and the Lead section come from GitLab and Jira, not the content folder.
+  const content = change.kind !== 'activity' && change.kind !== 'lead'
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: [change.kind], predicate: (query) => !holds(query.state.data, change) }),
     // Tags and Mention counts are gathered from every kind's content, and search covers every kind.
-    change.kind !== 'activity' && queryClient.invalidateQueries({ queryKey: ['tags'] }),
-    change.kind !== 'activity' && queryClient.invalidateQueries({ queryKey: ['people', 'mentions'] }),
-    change.kind !== 'activity' && queryClient.invalidateQueries({ queryKey: ['search'] }),
+    content && queryClient.invalidateQueries({ queryKey: ['tags'] }),
+    content && queryClient.invalidateQueries({ queryKey: ['people', 'mentions'] }),
+    content && queryClient.invalidateQueries({ queryKey: ['search'] }),
   ])
 }

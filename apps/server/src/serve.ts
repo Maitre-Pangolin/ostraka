@@ -1,10 +1,11 @@
 import { fileURLToPath } from 'node:url'
 import { serve, type ServerType } from '@hono/node-server'
-import { searchIndexPath, startAutoSnapshots, type AutoSnapshotOptions } from '@ostraka/core'
+import { loadConfig, searchIndexPath, startAutoSnapshots, type AutoSnapshotOptions } from '@ostraka/core'
 import { systemClock } from './activity/clock.ts'
 import type { Fetch } from './activity/http.ts'
 import { workOverview } from './activity/work-overview.ts'
 import { createApp, HOSTNAME, PORT } from './app.ts'
+import { leadService } from './lead/lead.ts'
 import { contentEvents } from './content-events.ts'
 import { referenceLookup } from './references.ts'
 import { startSearch } from './search.ts'
@@ -61,6 +62,8 @@ export async function startServer({
   // The work overview polls from startup, at its hidden rates until a window reports that it is visible.
   const activity = workOverview({ fetch, credentials, content: { homeDir }, clock: systemClock })
   const references = referenceLookup({ fetch, credentials, content: { homeDir } })
+  // The Lead section's tree is fetched only while a window shows it.
+  const lead = leadService({ fetch, token: () => credentials.jira, config: () => loadConfig({ homeDir }), clock: systemClock })
   const app = createApp({
     webDist,
     content,
@@ -71,6 +74,7 @@ export async function startServer({
     activity,
     references,
     search,
+    lead,
   })
   activity.start()
   try {
@@ -86,6 +90,7 @@ export async function startServer({
         if ('closeAllConnections' in server) server.closeAllConnections()
         await closed
         activity.stop()
+        lead.stop()
         unwatch()
         await search.stop()
         await snapshots.stop()
@@ -93,6 +98,7 @@ export async function startServer({
     }
   } catch (error) {
     activity.stop()
+    lead.stop()
     unwatch()
     await search.stop()
     await snapshots.stop()

@@ -178,6 +178,20 @@ describe('editPerson', () => {
     expect(await editPerson('milena-s', { email: null }, options)).toEqual({ id: 'milena-s', name: 'Milena S', aliases: [] })
   })
 
+  it('puts a Person on the team and takes them off it, the flag written before ignored', async () => {
+    await addPerson({ id: 'ada', name: 'Ada Brennholt', jiraAccountId: '5f1a00c2', ignored: true }, options)
+    expect(await editPerson('ada', { team: true }, options)).toMatchObject({ team: true })
+    expect(Object.keys(JSON.parse(await readFile(peopleFile(), 'utf8')).people[0])).toEqual([
+      'id',
+      'name',
+      'aliases',
+      'jiraAccountId',
+      'team',
+      'ignored',
+    ])
+    expect(await editPerson('ada', { team: false }, options)).not.toHaveProperty('team')
+  })
+
   it('refuses an invalid edit, an email someone else has and an unknown id, writing nothing', async () => {
     await addPerson({ name: 'Bram Okonkwo', email: 'bram@corp.example' }, options)
     await addPerson({ id: 'milena-s', name: 'Milena S' }, options)
