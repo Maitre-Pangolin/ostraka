@@ -2,12 +2,13 @@
 // shows the Lead section, never otherwise. A window opening it gets a fresh load; Refresh fetches at once. Nothing is
 // written to the content folder.
 import type { Config } from '@ostraka/core/config-schema'
-import type { LeadComment, LeadData, LeadIssue, LeadIssueDetails, LeadStatus } from '@ostraka/core/lead'
+import type { LeadComment, LeadData, LeadIssue, LeadIssueDetails, LeadMergeRequest, LeadStatus } from '@ostraka/core/lead'
 import type { Clock } from '../activity/clock.ts'
 import type { Fetch } from '../activity/http.ts'
 import { jiraConnection } from '../activity/jira.ts'
 import { SourceOffError } from '../activity/poller.ts'
 import type { Secret } from '../keychain.ts'
+import { mergeRequestsFor } from './gitlab-mrs.ts'
 import { NoWriteScopeError, type JiraApi } from './jira-http.ts'
 import { applyEdit, issueDetails, probeWriteScope, type LeadEdit } from './jira-issue.ts'
 import { discover, fetchRow, fetchTree, type Discovery, type TreeSettings } from './jira-tree.ts'
@@ -17,6 +18,9 @@ const MINUTE = 60_000
 export const LEAD_POLL_MS = 3 * MINUTE
 /** Opening the Lead section fetches again unless the tree is fresher than this. */
 const FRESH_MS = 30_000
+/** At most this many tickets' MRs per ask, looked up this many at a time. */
+const MAX_MR_KEYS = 200
+const MR_CALLS_AT_ONCE = 4
 
 export type LeadChange = { kind: 'lead' }
 export type LeadListener = (change: LeadChange) => void
@@ -37,6 +41,11 @@ export type Lead = {
    * Answers with the new row, or the new comment.
    */
   edit(key: string, edit: LeadEdit): Promise<LeadIssue | LeadComment>
+  /**
+   * The MRs linked to these tickets, from GitLab, for the rows that show: only rows whose Development field reports
+   * MRs go to GitLab. Kept until the tree is fetched again.
+   */
+  mergeRequests(keys: string[]): Promise<Record<string, LeadMergeRequest[]>>
   stop(): void
 }
 
@@ -49,6 +58,8 @@ export type LeadOptions = {
   token: () => Secret | undefined
   /** config.yml, read before each fetch so an edit applies without a restart. */
   config: () => Promise<Config>
+  /** The GitLab token, read at each call like the Jira one. */
+  gitlabToken: () => Secret | undefined
   /** The Jira account ids of the team's members (Persons flagged `team`): the only ones an issue is assigned to here. */
   team: () => Promise<string[]>
   clock: Clock
@@ -71,7 +82,7 @@ export function leadSettings(config: Config, token: Secret | undefined, fetch: F
   }
 }
 
-export function leadService({ fetch, token, config, team, clock }: LeadOptions): Lead {
+export function leadService({ fetch, token, gitlabToken, config, team, clock }: LeadOptions): Lead {
   const listeners = new Set<LeadListener>()
   /** Each window, and whether it shows the Lead section. */
   const windows = new Map<string, boolean>()
@@ -91,6 +102,8 @@ export function leadService({ fetch, token, config, team, clock }: LeadOptions):
   let writable: { token: Secret | undefined; answer: LeadIssueDetails['writable'] } | undefined
   /** Rows edited while a fetch runs: its answer may predate them, so they are put back over it. */
   const editedDuringLoad = new Map<string, LeadIssue>()
+  /** Each ticket's MRs from GitLab, until the tree is fetched again. */
+  let mergeRequests = new Map<string, Promise<LeadMergeRequest[]>>()
 
   const putRow = (row: LeadIssue) => {
     if (data) data = { ...data, issues: data.issues.map((issue) => (issue.key === row.key ? row : issue)) }
@@ -117,6 +130,7 @@ export function leadService({ fetch, token, config, team, clock }: LeadOptions):
       discovery ??= await discover(api)
       data = await fetchTree(api, discovery, settings)
       for (const row of editedDuringLoad.values()) putRow(row)
+      mergeRequests = new Map()
       updatedAt = clock.now()
       error = undefined
       off = undefined
@@ -187,6 +201,28 @@ export function leadService({ fetch, token, config, team, clock }: LeadOptions):
         writable = { token: current, answer }
       }
       return { ...details, writable: answer }
+    },
+    async mergeRequests(keys) {
+      const base = (await config()).gitlab?.base_url
+      const withMrs = new Set((data?.issues ?? []).filter((issue) => issue.mrs).map((issue) => issue.key))
+      const wanted = [...new Set(keys)].filter((key) => withMrs.has(key)).slice(0, MAX_MR_KEYS)
+      const found: Record<string, LeadMergeRequest[]> = {}
+      // A few at a time, so a long list doesn't hit GitLab all at once.
+      for (let at = 0; at < wanted.length; at += MR_CALLS_AT_ONCE) {
+        await Promise.all(
+          wanted.slice(at, at + MR_CALLS_AT_ONCE).map(async (key) => {
+            let pending = mergeRequests.get(key)
+            if (!pending) {
+              pending = mergeRequestsFor(fetch, base, gitlabToken(), key)
+              mergeRequests.set(key, pending)
+              // A failure is not kept: the next ask tries again.
+              pending.catch(() => mergeRequests.get(key) === pending && mergeRequests.delete(key))
+            }
+            found[key] = await pending
+          }),
+        )
+      }
+      return found
     },
     async edit(key, change) {
       const { api } = leadSettings(await config(), token(), fetch)

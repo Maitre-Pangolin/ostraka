@@ -12,9 +12,10 @@ import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import { CopyButton } from '@/people/contact-card'
 import { AdfView } from './adf'
-import { useCommentIssue, useEditIssue, useLeadIssue, type IssueChange } from './api'
+import { useCommentIssue, useEditIssue, useLeadIssue, useLeadMergeRequests, type IssueChange } from './api'
 import { Avatar, PriorityIcon, StatusDot, StatusText, TypeIcon } from './bits'
 import { clampPanelWidth, PANEL_WIDTH } from './lead-store'
+import { MrList } from './mr-chips'
 import type { Member } from './team-tab'
 
 const focusRing = 'outline-none focus-visible:ring-3 focus-visible:ring-ring/50'
@@ -113,6 +114,9 @@ export function SidePanel({ issueKey, data, tree, members, onOpen, onClose }: Pa
             <Field label="Priority">
               <PriorityPicker issue={issue} data={data} unavailable={unavailable} onPick={save} />
             </Field>
+            <Field label="Merge requests">
+              <MergeRequests issue={issue} />
+            </Field>
             <Field label="Sprint">
               <span className={cn('px-1', issue.sprint === undefined && 'text-muted-foreground')}>
                 {data.sprints.find((sprint) => sprint.id === issue.sprint)?.name ?? 'Backlog'}
@@ -125,6 +129,11 @@ export function SidePanel({ issueKey, data, tree, members, onOpen, onClose }: Pa
       )}
     </aside>
   )
+}
+
+function MergeRequests({ issue }: { issue: LeadIssue }) {
+  const mrs = useLeadMergeRequests(issue.mrs ? [issue.key] : [])
+  return <MrList mrs={mrs.data?.[issue.key]} summary={issue.mrs} error={mrs.error?.message} />
 }
 
 function Field({ label, children }: { label: string; children: ReactNode }) {

@@ -83,6 +83,7 @@ async function setup(respond: Parameters<typeof fakeFetch>[0], { items = TOKENS 
   const lead = leadService({
     fetch: remote.fetch,
     token: () => credentials.jira,
+    gitlabToken: () => credentials.gitlab,
     team: async () => [ANA.accountId, BEN.accountId],
     config: () => loadConfig({ homeDir: home }),
     clock: time.clock,
@@ -464,5 +465,77 @@ describe('Lead: the side panel and its edits', () => {
     expect((await call('POST', '/issues/TEAM-100/transition', { id: 61 })).status).toBe(400)
     expect((await call('POST', '/issues/not-a-key/transition', { id: '61' })).status).toBe(404)
     expect((await call('POST', '/issues/TEAM-100/labels', { id: '61' })).status).toBe(404)
+  })
+})
+
+describe('Lead: MR chips from GitLab', () => {
+  const GITLAB = 'https://gitlab.example.test'
+  const mr = (iid: number, title: string, fields: Record<string, unknown> = {}) => ({
+    iid,
+    title,
+    web_url: `${GITLAB}/acme/api/-/merge_requests/${iid}`,
+    state: 'opened',
+    draft: false,
+    source_branch: `feature/${iid}`,
+    references: { short: `!${iid}`, full: `acme/api!${iid}` },
+    ...fields,
+  })
+
+  it("finds the MRs naming a ticket, only for rows whose Development field reports some, and keeps them until the tree's next fetch", async () => {
+    await writeConfig(`gitlab:\n  base_url: ${GITLAB}\n${CONFIG}`)
+    const jira = fakeJira(structuredClone(ISSUES))
+    const { app, time, calls, openWindow } = await setup((url, init) => {
+      if (url.hostname !== 'gitlab.example.test') return jira.respond(url, init)
+      expect(new Headers(init.headers).get('authorization')).toBe(`Bearer ${TOKENS['ostraka-gitlab']}`)
+      return {
+        body: [
+          mr(809, 'TEAM-100: retry webhooks'),
+          mr(810, 'Draft: more retries', { draft: true, source_branch: 'team-100-retries' }),
+          mr(700, 'Older work', { state: 'merged', source_branch: 'feature/TEAM-100' }),
+          mr(811, 'TEAM-1000 is a different ticket'),
+        ],
+      }
+    })
+    await (await openWindow('tab-1')).show()
+    const ask = async () => (await app.request('/api/lead/mrs?keys=TEAM-100,TEAM-101,nonsense', { headers: HOST })).json()
+    const gitlabCalls = () => calls.filter((call) => call.url.hostname === 'gitlab.example.test')
+
+    expect(await ask()).toEqual({
+      'TEAM-100': [
+        {
+          reference: 'acme/api!809',
+          title: 'TEAM-100: retry webhooks',
+          url: `${GITLAB}/acme/api/-/merge_requests/809`,
+          state: 'opened',
+          draft: false,
+        },
+        {
+          reference: 'acme/api!810',
+          title: 'Draft: more retries',
+          url: `${GITLAB}/acme/api/-/merge_requests/810`,
+          state: 'opened',
+          draft: true,
+        },
+        { reference: 'acme/api!700', title: 'Older work', url: `${GITLAB}/acme/api/-/merge_requests/700`, state: 'merged', draft: false },
+      ],
+    })
+    // TEAM-101's Development field reports no MR: GitLab isn't asked about it.
+    expect(gitlabCalls().map((call) => Object.fromEntries(call.url.searchParams))).toEqual([
+      { scope: 'all', search: 'TEAM-100', in: 'title', per_page: '20', order_by: 'updated_at' },
+    ])
+    await ask()
+    expect(gitlabCalls()).toHaveLength(1)
+    await time.advance(3 * MINUTE)
+    await ask()
+    expect(gitlabCalls()).toHaveLength(2)
+  })
+
+  it('says why when GitLab is not set up', async () => {
+    const { app, time, openWindow } = await setup(fakeJira(structuredClone(ISSUES)).respond)
+    await (await openWindow('tab-1')).show()
+    await time.advance(0)
+    const res = await app.request('/api/lead/mrs?keys=TEAM-100', { headers: HOST })
+    expect(res.status).toBe(409)
+    expect(await res.json()).toEqual({ error: 'No gitlab.base_url in config.yml.' })
   })
 })

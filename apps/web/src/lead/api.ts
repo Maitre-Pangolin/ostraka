@@ -1,8 +1,8 @@
 // The Lead section over the server API (`/api/lead`). The server fetches the team's Jira tree while a window shows the
 // section, and says when it changed over live updates (`{ kind: 'lead' }`), which invalidates `['lead']`. The view
 // only reports whether it is showing (`useLeadVisibility`); Refresh asks the server to fetch now.
-import type { LeadComment, LeadIssue, LeadIssueDetails, LeadStatus, StatusCategory } from '@ostraka/core/lead'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { LeadComment, LeadIssue, LeadIssueDetails, LeadMergeRequest, LeadStatus, StatusCategory } from '@ostraka/core/lead'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { post, put, request } from '@/lib/api'
 import { CLIENT, LIVE_READY } from '@/lib/client'
@@ -122,5 +122,19 @@ export function useCommentIssue(key: string) {
     },
     onError: (_error, _text, context) => queryClient.setQueryData(ISSUE(key), context?.before),
     onSettled: () => queryClient.invalidateQueries({ queryKey: ISSUE(key) }),
+  })
+}
+
+/**
+ * The MRs GitLab links to the tickets shown, for those whose Development field reports some. Refetched with the tree
+ * (the server keeps them until its next fetch); the previous answer stays while new rows are asked about.
+ */
+export function useLeadMergeRequests(keys: string[]) {
+  const sorted = [...new Set(keys)].toSorted()
+  return useQuery({
+    queryKey: ['lead', 'mrs', ...sorted],
+    queryFn: () => request<Record<string, LeadMergeRequest[]>>(`/lead/mrs?${new URLSearchParams({ keys: sorted.join(',') })}`),
+    enabled: sorted.length > 0,
+    placeholderData: keepPreviousData,
   })
 }

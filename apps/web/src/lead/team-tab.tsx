@@ -7,10 +7,10 @@ import {
   memberWork,
   sprintBreakdown,
   subTasksUnderParents,
-  UNASSIGNED,
   type Horizon,
   type LeadData,
   type LeadIssue,
+  type LeadMergeRequest,
   type LeadTree,
 } from '@ostraka/core/lead'
 import { ChevronRight, Zap } from 'lucide-react'
@@ -18,6 +18,8 @@ import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { Avatar, PriorityIcon, StatusDot, StatusText, TypeIcon } from './bits'
+import { MrChips } from './mr-chips'
+import { memberKey } from './shown'
 import { IssueKey } from './tree-tab'
 
 /** A member's section: their Jira account id (undefined for Unassigned) and the name it shows. */
@@ -35,13 +37,15 @@ export type TeamProps = {
   /** The issue open in the side panel, and what opens one. */
   openKey?: string
   onOpenIssue: (key: string) => void
+  /** The shown rows' MRs from GitLab, by key; why not, when GitLab failed. */
+  mrs?: Record<string, LeadMergeRequest[]>
+  mrError?: string
   /** Rows to show after the members: a hint when nobody is on the team yet. */
   footer?: ReactNode
 }
 
 const focusRing = 'outline-none focus-visible:ring-3 focus-visible:ring-ring/50'
 const DAY = 24 * 60 * 60 * 1000
-const memberKey = (member: Member) => member.accountId ?? UNASSIGNED
 
 /** "6d left", today included; an ended sprint has 0. */
 function daysLeft(endDate: string | undefined) {
@@ -146,7 +150,7 @@ export function TeamTab({ data, tree, members, horizon, onHorizon, folded, onFol
 }
 
 /** A member's items under their Epic, Epics in board order, No Epic last: an Epic line (its RMI muted), then the rows along a guide line. */
-type RowProps = Pick<TeamProps, 'issueUrl' | 'openKey' | 'onOpenIssue'>
+type RowProps = Pick<TeamProps, 'issueUrl' | 'openKey' | 'onOpenIssue' | 'mrs' | 'mrError'>
 
 function ByEpic({ items, tree, ...rows }: RowProps & { items: LeadIssue[]; tree: LeadTree }) {
   return groupByEpic(tree, items).map(({ epic, rmi, items: inEpic }) => {
@@ -179,7 +183,7 @@ function ByEpic({ items, tree, ...rows }: RowProps & { items: LeadIssue[]; tree:
 }
 
 /** Status and priority lead the row, so what matters scans down one edge; sub-tasks sit one step in. */
-function Row({ issue, indent, issueUrl, openKey, onOpenIssue }: RowProps & { issue: LeadIssue; indent: boolean }) {
+function Row({ issue, indent, issueUrl, openKey, onOpenIssue, mrs, mrError }: RowProps & { issue: LeadIssue; indent: boolean }) {
   const finished = issue.category === 'done'
   return (
     <div
@@ -213,6 +217,7 @@ function Row({ issue, indent, issueUrl, openKey, onOpenIssue }: RowProps & { iss
         >
           {issue.summary}
         </button>
+        <MrChips mrs={mrs?.[issue.key]} summary={issue.mrs} error={mrError} />
       </span>
     </div>
   )
