@@ -54,7 +54,8 @@ function fakeSystem(overrides: Partial<System> = {}): System {
     nodePath: process.execPath,
     nodeVersion: '24.11.0',
     uid: UID,
-    launchctl: async (args) => (launchctl.push(args), { code: args[0] === 'bootout' ? 3 : 0, stderr: '' }),
+    // Nothing is loaded: bootout finds no job, and print says so (113).
+    launchctl: async (args) => (launchctl.push(args), { code: args[0] === 'bootout' ? 3 : args[0] === 'print' ? 113 : 0, stderr: '' }),
     run: fakeRun(),
     ...overrides,
   }
@@ -101,6 +102,7 @@ describe('ostraka install', () => {
     await ostraka(['install'])
     expect(launchctl).toEqual([
       ['bootout', `gui/${UID}/${LABEL}`],
+      ['print', `gui/${UID}/${LABEL}`],
       ['bootstrap', `gui/${UID}`, plistPath()],
     ])
   })
@@ -193,8 +195,24 @@ describe('ostraka install', () => {
     expect((await ostraka(['install'])).stdout).not.toContain('global-instruction.md')
   })
 
+  it('waits for the running app to stop before loading the new copy', async () => {
+    // launchd still lists the job twice after bootout, while the app commits its pending changes.
+    let stopping = 2
+    const system = fakeSystem({
+      launchctl: async (args) => {
+        launchctl.push(args)
+        if (args[0] === 'print') return { code: stopping-- > 0 ? 0 : 113, stderr: '' }
+        return { code: 0, stderr: '' }
+      },
+    })
+    expect((await ostraka(['install'], { system })).code).toBe(0)
+    expect(launchctl.map((args) => args[0])).toEqual(['bootout', 'print', 'print', 'print', 'bootstrap'])
+  })
+
   it('reports a LaunchAgent that would not load', async () => {
-    const system = fakeSystem({ launchctl: async (args) => ({ code: args[0] === 'bootstrap' ? 5 : 0, stderr: 'Input/output error' }) })
+    const system = fakeSystem({
+      launchctl: async (args) => ({ code: args[0] === 'bootstrap' ? 5 : args[0] === 'print' ? 113 : 0, stderr: 'Input/output error' }),
+    })
     const { code, stderr } = await ostraka(['install'], { system })
     expect(code).toBe(1)
     expect(stderr).toMatch(/launchctl bootstrap.*Input\/output error/s)
@@ -273,6 +291,7 @@ describe('ostraka update', () => {
     expect(runs.map(({ args }) => args[0])).toEqual(['clone', 'log', 'install', 'build', 'test'])
     expect(launchctl).toEqual([
       ['bootout', `gui/${UID}/${LABEL}`],
+      ['print', `gui/${UID}/${LABEL}`],
       ['bootstrap', `gui/${UID}`, plistPath()],
     ])
     expect(stdout).toMatch(/Updated .* to main at abc1234/)

@@ -52,6 +52,10 @@ const SKILLS = join('.claude', 'skills')
 const GLOBAL_INSTRUCTION = join(SKILLS, 'people', 'global-instruction.md')
 // Node runs the TypeScript sources directly (type stripping), from 24 on.
 const MIN_NODE = 24
+// How long the running app gets to stop before the new one is loaded (it commits pending changes first), and how
+// often launchd is asked whether it has.
+const UNLOAD_WAIT_MS = 30_000
+const POLL_MS = 200
 
 export type InstallOptions = {
   /** The branch (or tag) of the source repo to install. */
@@ -138,8 +142,19 @@ export async function install(homeDir: string, system: System, options: InstallO
   const needsGlobalInstruction = !claudeMd.includes('ostraka people find')
 
   const domain = `gui/${system.uid}`
+  const target = `${domain}/${LAUNCH_AGENT_LABEL}`
   // Not loaded yet is fine: bootout only clears a previous install so bootstrap picks up the new file.
-  await system.launchctl(['bootout', `${domain}/${LAUNCH_AGENT_LABEL}`])
+  await system.launchctl(['bootout', target])
+  // bootout returns before launchd has stopped the running app, which commits pending changes on its way out; a
+  // bootstrap until then fails with 5 (Input/output error). `launchctl print` fails once the job is gone.
+  for (let waited = 0; (await system.launchctl(['print', target])).code === 0; waited += POLL_MS) {
+    if (waited >= UNLOAD_WAIT_MS) {
+      throw new Error(
+        `The running app was still stopping after ${UNLOAD_WAIT_MS / 1000} s, so the new copy isn't loaded: run ostraka start.`,
+      )
+    }
+    await new Promise((resolve) => setTimeout(resolve, POLL_MS))
+  }
   const { code, stderr } = await system.launchctl(['bootstrap', domain, plist])
   if (code !== 0) throw new Error(`launchctl bootstrap ${domain} ${plist} failed (${code}): ${stderr.trim()}`)
 
