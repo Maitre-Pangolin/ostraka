@@ -1,6 +1,6 @@
 // The Lead section (`/lead`): the team's Jira work, live from Jira through the server, faster than Jira's own UI. The
-// Tree tab shows it as RMIs → Epics → work → sub-tasks. The filter and the tab live in the URL (`parseLeadView`);
-// the fold is kept per browser (`lead-store.ts`).
+// Tree tab shows it as RMIs → Epics → work → sub-tasks, the Team tab who is working on what. The filter and the tab
+// live in the URL (`parseLeadView`); the fold, the horizon and the folded members are kept per browser (`lead-store.ts`).
 import {
   buildLeadTree,
   foldSubtree,
@@ -30,6 +30,7 @@ import { Avatar, PriorityIcon, StatusDot, TypeIcon } from './bits'
 import { LeadFilterBar, type FilterOptions } from './filter-bar'
 import { useLeadStore } from './lead-store'
 import { byStatusOrder } from './status'
+import { TeamTab, type Member } from './team-tab'
 import { TreeTab } from './tree-tab'
 
 export function LeadView() {
@@ -57,6 +58,18 @@ export function LeadView() {
     () => new Set((people.data ?? []).flatMap((person) => (person.team && person.jiraAccountId ? [person.jiraAccountId] : []))),
     [people.data],
   )
+  // The team's members by name, then Unassigned.
+  const members = useMemo<Member[]>(
+    () => [
+      ...(people.data ?? [])
+        .filter((person) => person.team && person.jiraAccountId)
+        .toSorted((a, b) => a.name.localeCompare(b.name))
+        .map((person) => ({ accountId: person.jiraAccountId, name: person.name })),
+      { accountId: undefined, name: 'Unassigned' },
+    ],
+    [people.data],
+  )
+  const tab = search.tab ?? 'tree'
   const open = useMemo(() => new Set(store.open ?? openToLevel(tree, 1)), [store.open, tree])
   const setOpen = useCallback((next: Iterable<string>) => updateStore(() => ({ open: [...next] })), [updateStore])
 
@@ -77,7 +90,24 @@ export function LeadView() {
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex min-w-0 items-center gap-2 border-b px-3 py-1.5">
         <h1 className="font-heading mr-2 text-base font-semibold">Lead</h1>
-        {data?.team.name && <span className="text-muted-foreground min-w-0 truncate text-xs">{data.team.name}</span>}
+        <div role="tablist" aria-label="Lead views" className="bg-muted flex shrink-0 rounded-md p-0.5 text-xs">
+          {(['tree', 'team'] as const).map((option) => (
+            <button
+              key={option}
+              type="button"
+              role="tab"
+              aria-selected={tab === option}
+              onClick={() => set({ tab: option })}
+              className={cn(
+                'focus-visible:ring-ring/50 rounded px-2.5 leading-5 outline-none focus-visible:ring-3',
+                tab === option ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground',
+              )}
+            >
+              {option === 'tree' ? 'Tree' : 'Team'}
+            </button>
+          ))}
+        </div>
+        {data?.team.name && <span className="text-muted-foreground hidden min-w-0 truncate text-xs @md:inline">{data.team.name}</span>}
         <span className="flex-1" />
         {updated && <span className="text-muted-foreground hidden shrink-0 text-xs @md:inline">Updated {updated}</span>}
         <Tooltip>
@@ -128,6 +158,24 @@ export function LeadView() {
               ))}
             </div>
           )
+        ) : tab === 'team' ? (
+          <TeamTab
+            data={data}
+            tree={tree}
+            members={members}
+            horizon={store.horizon ?? 'sprint'}
+            onHorizon={(horizon) => updateStore(() => ({ horizon }))}
+            folded={new Set(store.folded)}
+            onFolded={(folded) => updateStore(() => ({ folded }))}
+            issueUrl={issueUrl}
+            footer={
+              members.length === 1 && (
+                <EmptyState>
+                  Nobody is on the team yet: add your team from their row in the People view, or with ostraka people team &lt;id&gt;.
+                </EmptyState>
+              )
+            }
+          />
         ) : !tree.roots.length ? (
           <EmptyState>No RMI, Epic or work item for this team in lead.jql’s scope.</EmptyState>
         ) : match && tree.roots.every((root) => tree.visible(root) === 'hide') ? (
