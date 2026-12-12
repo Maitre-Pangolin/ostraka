@@ -21,6 +21,9 @@ export type TreeProps = {
   team: ReadonlySet<string>
   /** The issue's page in Jira; undefined without `jira.site`. */
   issueUrl: (key: string) => string | undefined
+  /** The issue open in the side panel, and what opens one. */
+  openKey?: string
+  onOpenIssue: (key: string) => void
 }
 
 const focusRing = 'outline-none focus-visible:ring-3 focus-visible:ring-ring/50'
@@ -95,6 +98,7 @@ function Rows({ node, depth, ...props }: TreeProps & { node: LeadNode; depth: nu
           'group/row hover:bg-muted/60 py-0.5',
           node.level >= 2 && 'bg-muted/30 border-t font-medium',
           shown === 'dim' && 'opacity-55',
+          props.openKey === node.key && 'bg-primary/8',
         )}
       >
         <div className="flex min-w-0 items-center gap-1.5" style={{ paddingLeft: `${depth * 1.25}rem` }}>
@@ -123,9 +127,18 @@ function Rows({ node, depth, ...props }: TreeProps & { node: LeadNode; depth: nu
               {node.summary}
             </button>
           ) : (
-            <span className={cn('min-w-0 truncate', finished && 'text-muted-foreground line-through')} title={node.summary}>
+            <button
+              type="button"
+              title={node.summary}
+              onClick={() => props.onOpenIssue(node.key)}
+              className={cn(
+                'min-w-0 truncate rounded text-left hover:underline',
+                focusRing,
+                finished && 'text-muted-foreground line-through',
+              )}
+            >
               {node.summary}
-            </span>
+            </button>
           )}
           {kids.length > 0 && <LevelChips node={node} {...props} onOpenSubtree={onOpenSubtree} />}
         </div>

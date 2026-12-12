@@ -88,6 +88,7 @@ async function send<T>(method: string, path: string, body?: unknown, { version, 
 
 export const post = <T>(path: string, body?: unknown, options?: Send) => send<T>('POST', path, body, options)
 export const patch = <T>(path: string, body: unknown, options?: Send) => send<T>('PATCH', path, body, options)
+export const put = <T>(path: string, body: unknown, options?: Send) => send<T>('PUT', path, body, options)
 export const remove = <T>(path: string, options?: Send) => send<T>('DELETE', path, undefined, options)
 
 /** The change was refused because the item changed elsewhere (an agent, the CLI, another tab) since it was loaded. */

@@ -4,7 +4,7 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import type { ContentOptions } from '@ostraka/core'
 import { Hono } from 'hono'
 import { streamSSE } from 'hono/streaming'
-import { activityPoller, type Activity } from './activity/poller.ts'
+import { activityPoller, SourceOffError, type Activity } from './activity/poller.ts'
 import { activityRoutes, type ReloadCredentials } from './activity/routes.ts'
 import { backupRoutes } from './backups.ts'
 import { contentEvents, type ContentEvents } from './content-events.ts'
@@ -61,6 +61,8 @@ const noLead: Lead = {
   setVisibility: () => {},
   refresh: async () => {},
   subscribe: () => () => {},
+  issue: () => Promise.reject(new SourceOffError('The Lead section is not running.')),
+  edit: () => Promise.reject(new SourceOffError('The Lead section is not running.')),
   stop: () => {},
 }
 

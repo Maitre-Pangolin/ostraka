@@ -18,7 +18,7 @@ import {
 } from '@ostraka/core/lead'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { RefreshCw, TriangleAlert } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useAfter } from '@/lib/use-after'
@@ -28,8 +28,9 @@ import { EmptyState } from '@/shell/shell'
 import { useLead, useLeadVisibility, useRefreshLead } from './api'
 import { Avatar, PriorityIcon, StatusDot, TypeIcon } from './bits'
 import { LeadFilterBar, type FilterOptions } from './filter-bar'
-import { useLeadStore } from './lead-store'
+import { PANEL_WIDTH, useLeadStore } from './lead-store'
 import { byStatusOrder } from './status'
+import { PanelSeparator, SidePanel } from './side-panel'
 import { TeamTab, type Member } from './team-tab'
 import { TreeTab } from './tree-tab'
 
@@ -45,7 +46,7 @@ export function LeadView() {
   const lead = useLead()
   const refresh = useRefreshLead()
   const people = usePeople()
-  const showSkeleton = useAfter(300, lead.isPending)
+  const showSkeleton = useAfter(300, lead.isPending || lead.data?.state === 'loading')
   const [store, updateStore] = useLeadStore()
 
   const status = lead.data
@@ -80,6 +81,27 @@ export function LeadView() {
     revealed.current = filterKey
     setOpen(new Set([...open, ...leadingToMatches(tree)]))
   }, [filterKey, data, match, open, setOpen, tree])
+
+  const openIssue = (key: string) => set({ open: key })
+  // The panel's width while its separator is dragged, saved on release.
+  const [dragWidth, setDragWidth] = useState<number>()
+  const panelWidth = dragWidth ?? store.width ?? PANEL_WIDTH.initial
+  // Esc closes the panel, unless a field or a popup has it first.
+  useEffect(() => {
+    if (!search.open) return
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement
+      if (
+        event.key !== 'Escape' ||
+        event.defaultPrevented ||
+        target.closest('input, textarea, [contenteditable], [role=dialog], [data-slot=popover-content]')
+      )
+        return
+      void navigate({ search: (previous: LeadViewState) => ({ ...previous, open: undefined }), replace: true })
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [search.open, navigate])
 
   const site = data?.site
   const issueUrl = (key: string) => (site ? `${site}/browse/${key}` : undefined)
@@ -143,55 +165,84 @@ export function LeadView() {
           Showing the first {data.capped.toLocaleString()} issues: narrow lead.jql or lead.rmi_jql in config.yml to see the rest.
         </p>
       )}
-      <div className={cn('@container min-h-0 flex-1 overflow-y-auto', status?.stale && 'opacity-70')}>
-        {status?.state === 'off' ? (
-          <EmptyState>
-            {status.reason} The Lead section shows your team’s Jira work once config.yml has jira.cloud_id, jira.email, lead.team_id and
-            lead.jql, and the Keychain has the ostraka-jira token.
-          </EmptyState>
-        ) : !data ? (
-          (lead.isPending || status?.state === 'loading') &&
-          showSkeleton && (
-            <div aria-label="Loading the team’s work" className="flex flex-col gap-2 p-3">
-              {[60, 45, 70, 50, 65].map((width, index) => (
-                <Skeleton key={index} className="h-4" style={{ width: `${width}%` }} />
-              ))}
+      <div className="relative flex min-h-0 flex-1">
+        <div className={cn('@container min-w-0 flex-1 overflow-y-auto', status?.stale && 'opacity-70')}>
+          {status?.state === 'off' ? (
+            <EmptyState>
+              {status.reason} The Lead section shows your team’s Jira work once config.yml has jira.cloud_id, jira.email, lead.team_id and
+              lead.jql, and the Keychain has the ostraka-jira token.
+            </EmptyState>
+          ) : !data ? (
+            (lead.isPending || status?.state === 'loading') &&
+            showSkeleton && (
+              <div aria-label="Loading the team’s work" className="flex flex-col gap-2 p-3">
+                {[60, 45, 70, 50, 65].map((width, index) => (
+                  <Skeleton key={index} className="h-4" style={{ width: `${width}%` }} />
+                ))}
+              </div>
+            )
+          ) : tab === 'team' ? (
+            <TeamTab
+              data={data}
+              tree={tree}
+              members={members}
+              horizon={store.horizon ?? 'sprint'}
+              onHorizon={(horizon) => updateStore(() => ({ horizon }))}
+              folded={new Set(store.folded)}
+              onFolded={(folded) => updateStore(() => ({ folded }))}
+              issueUrl={issueUrl}
+              openKey={search.open}
+              onOpenIssue={openIssue}
+              footer={
+                members.length === 1 && (
+                  <EmptyState>
+                    Nobody is on the team yet: add your team from their row in the People view, or with ostraka people team &lt;id&gt;.
+                  </EmptyState>
+                )
+              }
+            />
+          ) : !tree.roots.length ? (
+            <EmptyState>No RMI, Epic or work item for this team in lead.jql’s scope.</EmptyState>
+          ) : match && tree.roots.every((root) => tree.visible(root) === 'hide') ? (
+            <EmptyState>Nothing matches the filter. Reset it, or invert a chip.</EmptyState>
+          ) : (
+            <TreeTab
+              tree={tree}
+              open={open}
+              team={team}
+              issueUrl={issueUrl}
+              openKey={search.open}
+              onOpenIssue={openIssue}
+              onToggle={(key) => setOpen(open.has(key) ? [...open].filter((other) => other !== key) : [...open, key])}
+              onOpenSubtree={(key, level) => setOpen(openSubtreeTo(tree, open, key, level))}
+              onFoldSubtree={(key) => setOpen(foldSubtree(tree, open, key))}
+              onCollapseAll={() => setOpen([])}
+              onExpandAllTo={(level) => setOpen(openToLevel(tree, level))}
+            />
+          )}
+        </div>
+        {search.open && data && (
+          <>
+            <PanelSeparator
+              width={panelWidth}
+              onPreview={setDragWidth}
+              onResize={(width) => (setDragWidth(undefined), updateStore(() => ({ width })))}
+            />
+            <div
+              style={{ '--panel-w': `${panelWidth}px` } as CSSProperties}
+              className="bg-background absolute inset-0 z-20 @3xl:static @3xl:w-(--panel-w) @3xl:max-w-[calc(100%-22.5rem)] @3xl:min-w-[18rem] @3xl:shrink-0 @3xl:border-l"
+            >
+              <SidePanel
+                key={search.open}
+                issueKey={search.open}
+                data={data}
+                tree={tree}
+                members={members}
+                onOpen={openIssue}
+                onClose={() => set({ open: undefined })}
+              />
             </div>
-          )
-        ) : tab === 'team' ? (
-          <TeamTab
-            data={data}
-            tree={tree}
-            members={members}
-            horizon={store.horizon ?? 'sprint'}
-            onHorizon={(horizon) => updateStore(() => ({ horizon }))}
-            folded={new Set(store.folded)}
-            onFolded={(folded) => updateStore(() => ({ folded }))}
-            issueUrl={issueUrl}
-            footer={
-              members.length === 1 && (
-                <EmptyState>
-                  Nobody is on the team yet: add your team from their row in the People view, or with ostraka people team &lt;id&gt;.
-                </EmptyState>
-              )
-            }
-          />
-        ) : !tree.roots.length ? (
-          <EmptyState>No RMI, Epic or work item for this team in lead.jql’s scope.</EmptyState>
-        ) : match && tree.roots.every((root) => tree.visible(root) === 'hide') ? (
-          <EmptyState>Nothing matches the filter. Reset it, or invert a chip.</EmptyState>
-        ) : (
-          <TreeTab
-            tree={tree}
-            open={open}
-            team={team}
-            issueUrl={issueUrl}
-            onToggle={(key) => setOpen(open.has(key) ? [...open].filter((other) => other !== key) : [...open, key])}
-            onOpenSubtree={(key, level) => setOpen(openSubtreeTo(tree, open, key, level))}
-            onFoldSubtree={(key) => setOpen(foldSubtree(tree, open, key))}
-            onCollapseAll={() => setOpen([])}
-            onExpandAllTo={(level) => setOpen(openToLevel(tree, level))}
-          />
+          </>
         )}
       </div>
     </div>

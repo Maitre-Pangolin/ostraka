@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { serve, type ServerType } from '@hono/node-server'
-import { loadConfig, searchIndexPath, startAutoSnapshots, type AutoSnapshotOptions } from '@ostraka/core'
+import { listPeople, loadConfig, searchIndexPath, startAutoSnapshots, type AutoSnapshotOptions } from '@ostraka/core'
 import { systemClock } from './activity/clock.ts'
 import type { Fetch } from './activity/http.ts'
 import { workOverview } from './activity/work-overview.ts'
@@ -63,7 +63,13 @@ export async function startServer({
   const activity = workOverview({ fetch, credentials, content: { homeDir }, clock: systemClock })
   const references = referenceLookup({ fetch, credentials, content: { homeDir } })
   // The Lead section's tree is fetched only while a window shows it.
-  const lead = leadService({ fetch, token: () => credentials.jira, config: () => loadConfig({ homeDir }), clock: systemClock })
+  const lead = leadService({
+    fetch,
+    token: () => credentials.jira,
+    config: () => loadConfig({ homeDir }),
+    team: async () => (await listPeople(content)).flatMap((person) => (person.team && person.jiraAccountId ? [person.jiraAccountId] : [])),
+    clock: systemClock,
+  })
   const app = createApp({
     webDist,
     content,

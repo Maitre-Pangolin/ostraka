@@ -6,7 +6,7 @@ import type { LeadStatus } from '@ostraka/core/lead'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createApp, leadService, readCredentials, type ContentEvents } from '../src/index.ts'
 import { fakeClock, fakeFetch } from './fake-clock.ts'
-import { CLOUD_ID, EMAIL, fakeJira, GATEWAY, SITE, SPRINTS, TEAM_ID, type FakeIssue } from './fake-jira.ts'
+import { CLOUD_ID, DESCRIPTION, EMAIL, fakeJira, GATEWAY, SITE, SPRINTS, TEAM_ID, type FakeIssue } from './fake-jira.ts'
 import { fakeKeychain, TOKENS } from './fake-keychain.ts'
 
 const SECOND = 1000
@@ -83,6 +83,7 @@ async function setup(respond: Parameters<typeof fakeFetch>[0], { items = TOKENS 
   const lead = leadService({
     fetch: remote.fetch,
     token: () => credentials.jira,
+    team: async () => [ANA.accountId, BEN.accountId],
     config: () => loadConfig({ homeDir: home }),
     clock: time.clock,
   })
@@ -347,5 +348,121 @@ describe('Lead: not set up, or failing', () => {
     const { app } = await setup(fakeJira(ISSUES).respond)
     const res = await app.request('/api/lead/visibility', { method: 'POST', headers: WRITE, body: JSON.stringify({ visible: 'yes' }) })
     expect(res.status).toBe(400)
+  })
+})
+
+/** The server with the tree loaded, and a call to the API. */
+async function loaded(options: Parameters<typeof fakeJira>[1] = {}) {
+  const jira = fakeJira(structuredClone(ISSUES), options)
+  const server = await setup(jira.respond)
+  const window = await server.openWindow('tab-1')
+  await window.show()
+  const call = async (method: string, path: string, body?: unknown) => {
+    const res = await server.app.request(`/api/lead${path}`, {
+      method,
+      headers: body === undefined ? HOST : WRITE,
+      ...(body !== undefined && { body: JSON.stringify(body) }),
+    })
+    return { status: res.status, body: (await res.json()) as any }
+  }
+  return { ...server, jira, window, call }
+}
+
+describe('Lead: the side panel and its edits', () => {
+  it("loads an issue's description, comments and transitions, and finds the token may edit without changing anything", async () => {
+    const { call, jira } = await loaded()
+    const { status, body } = await call('GET', '/issues/TEAM-100')
+    expect(status).toBe(200)
+    expect(body).toMatchObject({ key: 'TEAM-100', description: DESCRIPTION, comments: [], writable: { ok: true } })
+    expect(body.transitions.map((transition: { to: string }) => transition.to)).toEqual([
+      'Backlog',
+      'To Do',
+      'In Progress',
+      'Review',
+      'Blocked',
+      'Closed',
+    ])
+    expect(body.transitions[5]).toEqual({ id: '61', name: 'Closed', to: 'Closed', category: 'done' })
+    // The probe is a comment with no body, which Jira refuses: nothing was written.
+    expect(jira.writes).toEqual([{ method: 'POST', path: '/issue/TEAM-100/comment', body: {} }])
+    await call('GET', '/issues/TEAM-103')
+    expect(jira.writes).toHaveLength(1)
+  })
+
+  it('says edits are unavailable, and why, when the token has no write:jira-work', async () => {
+    const { call } = await loaded({ scope: 'read' })
+    const { body } = await call('GET', '/issues/TEAM-100')
+    expect(body.writable).toEqual({ ok: false, reason: expect.stringContaining('write:jira-work') })
+    const refused = await call('POST', '/issues/TEAM-100/transition', { id: '61' })
+    expect(refused).toEqual({ status: 403, body: { error: expect.stringContaining('write:jira-work') } })
+  })
+
+  it('transitions an issue, then puts its row read again in the tree and tells every window', async () => {
+    const { call, window, jira } = await loaded()
+    const { status, body } = await call('POST', '/issues/TEAM-100/transition', { id: '61' })
+    expect(status).toBe(200)
+    expect(body).toMatchObject({ key: 'TEAM-100', status: 'Closed', category: 'done', sprint: 900 })
+    expect(jira.writes.at(-1)).toEqual({ method: 'POST', path: '/issue/TEAM-100/transitions', body: { transition: { id: '61' } } })
+    const tree = await call('GET', '')
+    expect(tree.body.data.issues.find((issue: { key: string }) => issue.key === 'TEAM-100').status).toBe('Closed')
+    const { value } = await window.reader.read()
+    expect(new TextDecoder().decode(value)).toContain('"kind":"lead"')
+  })
+
+  it('assigns a team member or nobody, and refuses anyone else', async () => {
+    const { call, jira } = await loaded()
+    expect((await call('PUT', '/issues/TEAM-102/assignee', { accountId: BEN.accountId })).body.assignee).toEqual({
+      accountId: BEN.accountId,
+      name: `Name of ${BEN.accountId}`,
+    })
+    expect((await call('PUT', '/issues/TEAM-102/assignee', { accountId: null })).body).not.toHaveProperty('assignee')
+    const writes = jira.writes.length
+    expect(await call('PUT', '/issues/TEAM-102/assignee', { accountId: '712020:someone-else' })).toEqual({
+      status: 400,
+      body: { error: expect.stringContaining('member of the team') },
+    })
+    expect(jira.writes).toHaveLength(writes)
+  })
+
+  it("sets the priority, with Jira's reason when it refuses", async () => {
+    const { call } = await loaded()
+    expect((await call('PUT', '/issues/TEAM-102/priority', { id: '10000' })).body.priority).toBe('Escalation')
+    expect(await call('PUT', '/issues/TEAM-102/priority', { id: '99' })).toEqual({
+      status: 502,
+      body: { error: 'Jira answered 400. Specify a valid priority.' },
+    })
+  })
+
+  it('posts a plain-text comment as ADF, and lists it after', async () => {
+    const { call, jira } = await loaded()
+    const posted = await call('POST', '/issues/TEAM-100/comments', { text: 'Blocked on the API.\nShould land tomorrow.\n\nThanks' })
+    expect(posted.status).toBe(201)
+    expect(jira.writes.at(-1)!.body).toEqual({
+      body: {
+        type: 'doc',
+        version: 1,
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              { type: 'text', text: 'Blocked on the API.' },
+              { type: 'hardBreak' },
+              { type: 'text', text: 'Should land tomorrow.' },
+            ],
+          },
+          { type: 'paragraph', content: [{ type: 'text', text: 'Thanks' }] },
+        ],
+      },
+    })
+    expect(posted.body).toMatchObject({ author: 'Me Myself', created: '2026-11-02T10:00:00.000+0000' })
+    expect((await call('GET', '/issues/TEAM-100')).body.comments).toEqual([posted.body])
+  })
+
+  it('refuses an edit that is not one', async () => {
+    const { call } = await loaded()
+    expect((await call('POST', '/issues/TEAM-100/comments', { text: '  ' })).status).toBe(400)
+    expect((await call('POST', '/issues/TEAM-100/transition', { id: 61 })).status).toBe(400)
+    expect((await call('POST', '/issues/not-a-key/transition', { id: '61' })).status).toBe(404)
+    expect((await call('POST', '/issues/TEAM-100/labels', { id: '61' })).status).toBe(404)
   })
 })
