@@ -63,6 +63,7 @@ const noLead: Lead = {
   subscribe: () => () => {},
   issue: () => Promise.reject(new SourceOffError('The Lead section is not running.')),
   edit: () => Promise.reject(new SourceOffError('The Lead section is not running.')),
+  mergeRequests: async () => ({}),
   stop: () => {},
 }
 

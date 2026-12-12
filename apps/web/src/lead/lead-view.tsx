@@ -25,12 +25,13 @@ import { useAfter } from '@/lib/use-after'
 import { cn } from '@/lib/utils'
 import { usePeople } from '@/people/api'
 import { EmptyState } from '@/shell/shell'
-import { useLead, useLeadVisibility, useRefreshLead } from './api'
+import { useLead, useLeadMergeRequests, useLeadVisibility, useRefreshLead } from './api'
 import { Avatar, PriorityIcon, StatusDot, TypeIcon } from './bits'
 import { LeadFilterBar, type FilterOptions } from './filter-bar'
 import { PANEL_WIDTH, useLeadStore } from './lead-store'
 import { byStatusOrder } from './status'
 import { PanelSeparator, SidePanel } from './side-panel'
+import { teamRowsWithMrs, treeRowsWithMrs } from './shown'
 import { TeamTab, type Member } from './team-tab'
 import { TreeTab } from './tree-tab'
 
@@ -82,6 +83,12 @@ export function LeadView() {
     setOpen(new Set([...open, ...leadingToMatches(tree)]))
   }, [filterKey, data, match, open, setOpen, tree])
 
+  const horizon = store.horizon ?? 'sprint'
+  const folded = useMemo(() => new Set(store.folded), [store.folded])
+  // GitLab is asked only about the rows shown whose Development field reports MRs.
+  const mrs = useLeadMergeRequests(
+    !data ? [] : tab === 'team' ? teamRowsWithMrs(data, members, horizon, folded, match) : treeRowsWithMrs(tree, open),
+  )
   const openIssue = (key: string) => set({ open: key })
   // The panel's width while its separator is dragged, saved on release.
   const [dragWidth, setDragWidth] = useState<number>()
@@ -186,13 +193,15 @@ export function LeadView() {
               data={data}
               tree={tree}
               members={members}
-              horizon={store.horizon ?? 'sprint'}
-              onHorizon={(horizon) => updateStore(() => ({ horizon }))}
-              folded={new Set(store.folded)}
-              onFolded={(folded) => updateStore(() => ({ folded }))}
+              horizon={horizon}
+              onHorizon={(next) => updateStore(() => ({ horizon: next }))}
+              folded={folded}
+              onFolded={(next) => updateStore(() => ({ folded: next }))}
               issueUrl={issueUrl}
               openKey={search.open}
               onOpenIssue={openIssue}
+              mrs={mrs.data}
+              mrError={mrs.error?.message}
               footer={
                 members.length === 1 && (
                   <EmptyState>
@@ -213,6 +222,8 @@ export function LeadView() {
               issueUrl={issueUrl}
               openKey={search.open}
               onOpenIssue={openIssue}
+              mrs={mrs.data}
+              mrError={mrs.error?.message}
               onToggle={(key) => setOpen(open.has(key) ? [...open].filter((other) => other !== key) : [...open, key])}
               onOpenSubtree={(key, level) => setOpen(openSubtreeTo(tree, open, key, level))}
               onFoldSubtree={(key) => setOpen(foldSubtree(tree, open, key))}

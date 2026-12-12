@@ -66,6 +66,7 @@ export async function startServer({
   const lead = leadService({
     fetch,
     token: () => credentials.jira,
+    gitlabToken: () => credentials.gitlab,
     config: () => loadConfig({ homeDir }),
     team: async () => (await listPeople(content)).flatMap((person) => (person.team && person.jiraAccountId ? [person.jiraAccountId] : [])),
     clock: systemClock,

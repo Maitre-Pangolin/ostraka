@@ -64,6 +64,12 @@ export function leadRoutes(lead: Lead) {
     return c.json(lead.status())
   })
 
+  // MR chips: the MRs GitLab links to these tickets, `?keys=ACME-1,ACME-2`.
+  routes.get('/mrs', async (c) => {
+    const keys = (c.req.query('keys') ?? '').split(',').filter((key) => KEY.test(key))
+    return c.json(await lead.mergeRequests(keys))
+  })
+
   // The side panel: an issue's description, comments and transitions, and whether edits can be saved.
   routes.get('/issues/:key', async (c) => {
     const key = c.req.param('key')

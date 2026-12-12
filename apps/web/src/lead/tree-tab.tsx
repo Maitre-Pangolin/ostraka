@@ -1,12 +1,13 @@
 // The Tree tab: one dense tree-table of the team's work, RMIs → Epics → Stories, Tasks and Bugs → sub-tasks, with a
 // No RMI root at the bottom. Collapse all and "Expand to" fold the whole tree; on a row's hover, level chips open its
 // subtree to a level or fold it all; ⌥-click a chevron opens the whole subtree. The fold is kept per browser.
-import { depthUnder, LEVEL_NAMES, type LeadNode, type LeadTree } from '@ostraka/core/lead'
+import { depthUnder, LEVEL_NAMES, type LeadMergeRequest, type LeadNode, type LeadTree } from '@ostraka/core/lead'
 import { ChevronRight, ChevronsDownUp } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { Avatar, PriorityIcon, StatusText, TypeIcon } from './bits'
+import { MrChips } from './mr-chips'
 
 /** What the Tree's rows need from the view: the fold, the team, and what a title or key opens. */
 export type TreeProps = {
@@ -24,13 +25,19 @@ export type TreeProps = {
   /** The issue open in the side panel, and what opens one. */
   openKey?: string
   onOpenIssue: (key: string) => void
+  /** The shown rows' MRs from GitLab, by key; why not, when GitLab failed. */
+  mrs?: Record<string, LeadMergeRequest[]>
+  mrError?: string
 }
 
 const focusRing = 'outline-none focus-visible:ring-3 focus-visible:ring-ring/50'
 
-/** Columns: the item, done/total, status, assignee, priority. Status shrinks to its dot below `@md`, the assignee to its avatar below `@2xl`. */
+/**
+ * Columns: the item, done/total, status, MR, assignee, priority. Status shrinks to its dot below `@md`, the assignee to
+ * its avatar below `@2xl`.
+ */
 const COLUMNS =
-  'grid grid-cols-[1fr_auto] items-center gap-2 px-3 @md:grid-cols-[1fr_3rem_7rem_1.5rem_1.25rem] @2xl:grid-cols-[1fr_3.5rem_7rem_8.5rem_1.25rem]'
+  'grid grid-cols-[1fr_auto] items-center gap-2 px-3 @md:grid-cols-[1fr_3rem_7rem_4.5rem_1.5rem_1.25rem] @2xl:grid-cols-[1fr_3.5rem_7rem_5.5rem_8.5rem_1.25rem]'
 
 export function TreeTab(props: TreeProps) {
   const { tree, onCollapseAll, onExpandAllTo } = props
@@ -61,6 +68,7 @@ export function TreeTab(props: TreeProps) {
           <span>Item</span>
           <span className="hidden text-right @md:block">Done</span>
           <span className="hidden @md:block">Status</span>
+          <span className="hidden @md:block">MR</span>
           <span className="hidden @md:block">
             <span className="@2xl:hidden" title="Assignee">
               Who
@@ -146,6 +154,9 @@ function Rows({ node, depth, ...props }: TreeProps & { node: LeadNode; depth: nu
           {total && !node.virtual ? `${done}/${total}` : ''}
         </span>
         <span className="hidden min-w-0 text-xs @md:block">{!node.virtual && <StatusText issue={node} />}</span>
+        <span className="hidden min-w-0 @md:block">
+          <MrChips mrs={props.mrs?.[node.key]} summary={node.mrs} error={props.mrError} />
+        </span>
         <span className="hidden min-w-0 items-center gap-1.5 text-xs @md:flex">
           {assignee}
           {!node.virtual && (
@@ -159,6 +170,9 @@ function Rows({ node, depth, ...props }: TreeProps & { node: LeadNode; depth: nu
             <>
               <span className="@md:hidden">
                 <StatusText issue={node} compact />
+              </span>
+              <span className="flex @md:hidden">
+                <MrChips mrs={props.mrs?.[node.key]} summary={node.mrs} error={props.mrError} />
               </span>
               <span className="@md:hidden">{assignee}</span>
               <PriorityIcon priority={node.priority} />
