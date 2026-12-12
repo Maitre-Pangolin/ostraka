@@ -185,11 +185,83 @@ const listIn = (jql: string, clause: string) => {
 }
 
 /** Answers `search/jql` for the issues given, as Jira would: the Team filter, `issuetype in`, `parent in`, `parent is EMPTY`. */
-export function fakeJira(issues: FakeIssue[], { page = 100 }: { page?: number } = {}) {
+/** The work items' global transitions, each named after its target, as Jira lists them. */
+export const WORK_TRANSITIONS = ['Backlog', 'To Do', 'In Progress', 'Review', 'Blocked', 'Closed'].map((name, index) => ({
+  id: String(11 + index * 10),
+  name,
+  to: { self: `${GATEWAY}/status/${STATUSES[name]!.id}`, name, id: STATUSES[name]!.id, statusCategory: { key: STATUSES[name]!.category } },
+  hasScreen: false,
+  isGlobal: true,
+  isInitial: false,
+  isAvailable: true,
+  isConditional: false,
+  isLooped: false,
+}))
+
+export const DESCRIPTION = {
+  type: 'doc',
+  version: 1,
+  content: [
+    { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Why' }] },
+    { type: 'paragraph', content: [{ type: 'text', text: 'Payroll needs it.', marks: [{ type: 'strong' }] }] },
+  ],
+}
+
+type Comment = { id: string; author: { accountId: string; displayName: string }; body: unknown; created: string; updated: string }
+
+/**
+ * Answers like Jira for the issues given, changing them on edits. `scope: 'read'` is a token without
+ * `write:jira-work`: the gateway refuses every write.
+ */
+export function fakeJira(issues: FakeIssue[], { page = 100, scope = 'write' }: { page?: number; scope?: 'read' | 'write' } = {}) {
   const byKey = new Map(issues.map((issue) => [issue.key, issue]))
   const searches: { jql: string; fields: string[]; maxResults: number; nextPageToken?: string }[] = []
+  const comments = new Map<string, Comment[]>()
+  const writes: { method: string; path: string; body: unknown }[] = []
   const respond = (url: URL, init: RequestInit): FakeResponse => {
     const path = url.pathname.replace(new URL(GATEWAY).pathname, '')
+    const method = init.method ?? 'GET'
+    const edited = /^\/issue\/([A-Z]+-\d+)(\/comment|\/transitions|\/assignee)?$/.exec(path)
+    if (edited && method !== 'GET') {
+      const body = init.body === undefined ? undefined : JSON.parse(String(init.body))
+      writes.push({ method, path, body })
+      if (scope === 'read') return { status: 401, body: { code: 401, message: 'Unauthorized; scope does not match' } }
+      const issue = byKey.get(edited[1]!)
+      if (!issue)
+        return { status: 404, body: { errorMessages: ['Issue does not exist or you do not have permission to see it.'], errors: {} } }
+      if (edited[2] === '/comment') {
+        if (!body?.body) return { status: 400, body: { errorMessages: [], errors: { comment: 'Comment body can not be empty!' } } }
+        const comment = {
+          id: String(90_000 + writes.length),
+          author: { accountId: '712020:me', displayName: 'Me Myself' },
+          body: body.body,
+          created: '2026-11-02T10:00:00.000+0000',
+          updated: '2026-11-02T10:00:00.000+0000',
+        }
+        comments.set(issue.key, [...(comments.get(issue.key) ?? []), comment])
+        return { status: 201, body: comment }
+      }
+      if (edited[2] === '/transitions') {
+        const transition = WORK_TRANSITIONS.find((candidate) => candidate.id === body?.transition?.id)
+        if (!transition)
+          return {
+            status: 400,
+            body: { errorMessages: [`Transition id '${body?.transition?.id}' is not valid for this issue.`], errors: {} },
+          }
+        issue.status = transition.name
+        return { status: 204 }
+      }
+      if (edited[2] === '/assignee') {
+        issue.assignee = body.accountId ? { accountId: body.accountId, displayName: `Name of ${body.accountId}` } : undefined
+        return { status: 204 }
+      }
+      const priority = PRIORITIES.find((candidate) => candidate.id === body?.fields?.priority?.id)
+      if (!priority) return { status: 400, body: { errorMessages: [], errors: { priority: 'Specify a valid priority.' } } }
+      issue.priority = priority.name
+      return { status: 204 }
+    }
+    if (edited?.[2] === '/comment') return { body: { startAt: 0, maxResults: 100, total: 0, comments: comments.get(edited[1]!) ?? [] } }
+    if (edited?.[2] === '/transitions') return { body: { expand: 'transitions', transitions: WORK_TRANSITIONS } }
     if (path === '/field') return { body: FIELDS }
     if (path === '/issuetype') return { body: Object.values(TYPES) }
     if (path === '/priority') return { body: PRIORITIES }
@@ -228,9 +300,14 @@ export function fakeJira(issues: FakeIssue[], { page = 100 }: { page?: number } 
       const index = issues.findIndex((issue) => issue.key === issueMatch[1])
       return index < 0
         ? { status: 404, body: { errorMessages: ['Issue does not exist or you do not have permission to see it.'], errors: {} } }
-        : { body: rawIssue(issues[index]!, index, byKey) }
+        : {
+            body: {
+              ...rawIssue(issues[index]!, index, byKey),
+              fields: { ...rawIssue(issues[index]!, index, byKey).fields, description: DESCRIPTION },
+            },
+          }
     }
     return { status: 404, body: { errorMessages: [`No fake for ${init.method ?? 'GET'} ${path}`] } }
   }
-  return { respond, searches }
+  return { respond, searches, writes }
 }

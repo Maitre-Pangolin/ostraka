@@ -2,14 +2,15 @@
 // shows the Lead section, never otherwise. A window opening it gets a fresh load; Refresh fetches at once. Nothing is
 // written to the content folder.
 import type { Config } from '@ostraka/core/config-schema'
-import type { LeadData, LeadStatus } from '@ostraka/core/lead'
+import type { LeadComment, LeadData, LeadIssue, LeadIssueDetails, LeadStatus } from '@ostraka/core/lead'
 import type { Clock } from '../activity/clock.ts'
 import type { Fetch } from '../activity/http.ts'
 import { jiraConnection } from '../activity/jira.ts'
 import { SourceOffError } from '../activity/poller.ts'
 import type { Secret } from '../keychain.ts'
-import type { JiraApi } from './jira-http.ts'
-import { discover, fetchTree, type Discovery, type TreeSettings } from './jira-tree.ts'
+import { NoWriteScopeError, type JiraApi } from './jira-http.ts'
+import { applyEdit, issueDetails, probeWriteScope, type LeadEdit } from './jira-issue.ts'
+import { discover, fetchRow, fetchTree, type Discovery, type TreeSettings } from './jira-tree.ts'
 
 const MINUTE = 60_000
 /** How often the tree is fetched again while a window shows the Lead section. */
@@ -29,8 +30,18 @@ export type Lead = {
   /** Fetches the tree now and resolves once it has answered. */
   refresh(): Promise<void>
   subscribe(listener: LeadListener): () => void
+  /** What the side panel loads on opening an issue, and whether edits can be saved. */
+  issue(key: string): Promise<LeadIssueDetails>
+  /**
+   * Sends an edit to Jira, then reads the issue's row again and puts it in the tree (live updates tell the windows).
+   * Answers with the new row, or the new comment.
+   */
+  edit(key: string, edit: LeadEdit): Promise<LeadIssue | LeadComment>
   stop(): void
 }
+
+/** An edit refused before it reaches Jira, such as assigning someone outside the team. */
+export class LeadEditError extends Error {}
 
 export type LeadOptions = {
   fetch: Fetch
@@ -38,6 +49,8 @@ export type LeadOptions = {
   token: () => Secret | undefined
   /** config.yml, read before each fetch so an edit applies without a restart. */
   config: () => Promise<Config>
+  /** The Jira account ids of the team's members (Persons flagged `team`): the only ones an issue is assigned to here. */
+  team: () => Promise<string[]>
   clock: Clock
 }
 
@@ -58,7 +71,7 @@ export function leadSettings(config: Config, token: Secret | undefined, fetch: F
   }
 }
 
-export function leadService({ fetch, token, config, clock }: LeadOptions): Lead {
+export function leadService({ fetch, token, config, team, clock }: LeadOptions): Lead {
   const listeners = new Set<LeadListener>()
   /** Each window, and whether it shows the Lead section. */
   const windows = new Map<string, boolean>()
@@ -74,6 +87,14 @@ export function leadService({ fetch, token, config, clock }: LeadOptions): Lead 
   let loading: Promise<void> | undefined
   let cancel: (() => void) | undefined
   let stopped = false
+  /** Whether the token may edit, found once per token (the top bar's Refresh may read a new one). */
+  let writable: { token: Secret | undefined; answer: LeadIssueDetails['writable'] } | undefined
+  /** Rows edited while a fetch runs: its answer may predate them, so they are put back over it. */
+  const editedDuringLoad = new Map<string, LeadIssue>()
+
+  const putRow = (row: LeadIssue) => {
+    if (data) data = { ...data, issues: data.issues.map((issue) => (issue.key === row.key ? row : issue)) }
+  }
 
   const watched = () => [...windows.values()].some(Boolean)
   const notify = () => {
@@ -95,6 +116,7 @@ export function leadService({ fetch, token, config, clock }: LeadOptions): Lead 
       const { api, settings } = leadSettings(await config(), token(), fetch)
       discovery ??= await discover(api)
       data = await fetchTree(api, discovery, settings)
+      for (const row of editedDuringLoad.values()) putRow(row)
       updatedAt = clock.now()
       error = undefined
       off = undefined
@@ -117,6 +139,7 @@ export function leadService({ fetch, token, config, clock }: LeadOptions): Lead 
     cancel = undefined
     loading ??= fetchOnce().finally(() => {
       loading = undefined
+      editedDuringLoad.clear()
       if (stopped) return
       notify()
       schedule()
@@ -154,6 +177,38 @@ export function leadService({ fetch, token, config, clock }: LeadOptions): Lead 
       changeWindows(() => windows.set(client, visible))
     },
     refresh: () => load(),
+    async issue(key) {
+      const { api } = leadSettings(await config(), token(), fetch)
+      const details = await issueDetails(api, key)
+      const current = token()
+      let answer = writable && writable.token === current ? writable.answer : undefined
+      if (!answer) {
+        answer = await probeWriteScope(api, key)
+        writable = { token: current, answer }
+      }
+      return { ...details, writable: answer }
+    },
+    async edit(key, change) {
+      const { api } = leadSettings(await config(), token(), fetch)
+      if ('assignee' in change && change.assignee !== null && !(await team()).includes(change.assignee)) {
+        throw new LeadEditError('Only a member of the team (a Person flagged team in the People directory) can be assigned here.')
+      }
+      let answer: LeadComment | undefined
+      try {
+        answer = await applyEdit(api, key, change)
+      } catch (failure) {
+        if (failure instanceof NoWriteScopeError) writable = { token: token(), answer: { ok: false, reason: failure.message } }
+        throw failure
+      }
+      writable = { token: token(), answer: { ok: true } }
+      if (answer) return answer
+      discovery ??= await discover(api)
+      const row = await fetchRow(api, discovery, key, data?.sprints ?? [])
+      if (loading) editedDuringLoad.set(key, row)
+      putRow(row)
+      notify()
+      return row
+    },
     subscribe(listener) {
       listeners.add(listener)
       return () => void listeners.delete(listener)

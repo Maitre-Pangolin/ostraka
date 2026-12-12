@@ -32,6 +32,9 @@ export type TeamProps = {
   folded: ReadonlySet<string>
   onFolded: (folded: string[]) => void
   issueUrl: (key: string) => string | undefined
+  /** The issue open in the side panel, and what opens one. */
+  openKey?: string
+  onOpenIssue: (key: string) => void
   /** Rows to show after the members: a hint when nobody is on the team yet. */
   footer?: ReactNode
 }
@@ -46,7 +49,7 @@ function daysLeft(endDate: string | undefined) {
   return Number.isNaN(end) ? undefined : Math.max(0, Math.ceil((end - Date.now()) / DAY))
 }
 
-export function TeamTab({ data, tree, members, horizon, onHorizon, folded, onFolded, issueUrl, footer }: TeamProps) {
+export function TeamTab({ data, tree, members, horizon, onHorizon, folded, onFolded, footer, ...rows }: TeamProps) {
   const sprint = activeSprint(data)
   const works = members.map((member) => ({ member, work: memberWork(data, member.accountId, tree.match) }))
   const upcoming = works.reduce((sum, { work }) => sum + work.upcomingCount, 0)
@@ -121,14 +124,14 @@ export function TeamTab({ data, tree, members, horizon, onHorizon, folded, onFol
                         : 'Nothing upcoming.'}
                   </p>
                 ) : horizon === 'sprint' ? (
-                  <ByEpic items={work.sprint} tree={tree} issueUrl={issueUrl} />
+                  <ByEpic items={work.sprint} tree={tree} {...rows} />
                 ) : (
                   work.upcoming.map((bucket) => (
                     <div key={bucket.name}>
                       <p className="text-muted-foreground px-10 pt-1 text-xs font-medium">
                         {bucket.name} · {bucket.items.length}
                       </p>
-                      <ByEpic items={bucket.items} tree={tree} issueUrl={issueUrl} />
+                      <ByEpic items={bucket.items} tree={tree} {...rows} />
                     </div>
                   ))
                 )}
@@ -143,29 +146,23 @@ export function TeamTab({ data, tree, members, horizon, onHorizon, folded, onFol
 }
 
 /** A member's items under their Epic, Epics in board order, No Epic last: an Epic line (its RMI muted), then the rows along a guide line. */
-function ByEpic({ items, tree, issueUrl }: { items: LeadIssue[]; tree: LeadTree; issueUrl: TeamProps['issueUrl'] }) {
+type RowProps = Pick<TeamProps, 'issueUrl' | 'openKey' | 'onOpenIssue'>
+
+function ByEpic({ items, tree, ...rows }: RowProps & { items: LeadIssue[]; tree: LeadTree }) {
   return groupByEpic(tree, items).map(({ epic, rmi, items: inEpic }) => {
-    const url = epic && issueUrl(epic.key)
     return (
       <div key={epic?.key ?? 'no-epic'} className="mt-1 first:mt-0">
         <div className="flex min-w-0 items-center gap-1.5 py-0.5 pr-3 pl-10 text-xs">
           <Zap className={cn('size-3 shrink-0', epic ? 'text-tag-6' : 'text-muted-foreground')} />
           {epic ? (
-            url ? (
-              <a
-                href={url}
-                target="_blank"
-                rel="noreferrer"
-                title={`${epic.key} · open in Jira`}
-                className={cn('min-w-0 truncate rounded font-medium hover:underline', focusRing)}
-              >
-                {epic.summary}
-              </a>
-            ) : (
-              <span className="min-w-0 truncate font-medium" title={epic.key}>
-                {epic.summary}
-              </span>
-            )
+            <button
+              type="button"
+              title={`${epic.key} · ${epic.summary}`}
+              onClick={() => rows.onOpenIssue(epic.key)}
+              className={cn('min-w-0 truncate rounded text-left font-medium hover:underline', focusRing)}
+            >
+              {epic.summary}
+            </button>
           ) : (
             <span className="text-muted-foreground italic">No Epic</span>
           )}
@@ -173,7 +170,7 @@ function ByEpic({ items, tree, issueUrl }: { items: LeadIssue[]; tree: LeadTree;
         </div>
         <div className="ml-11 border-l">
           {subTasksUnderParents(inEpic).map(({ issue, indent }) => (
-            <Row key={issue.key} issue={issue} indent={indent} url={issueUrl(issue.key)} />
+            <Row key={issue.key} issue={issue} indent={indent} {...rows} />
           ))}
         </div>
       </div>
@@ -182,7 +179,7 @@ function ByEpic({ items, tree, issueUrl }: { items: LeadIssue[]; tree: LeadTree;
 }
 
 /** Status and priority lead the row, so what matters scans down one edge; sub-tasks sit one step in. */
-function Row({ issue, indent, url }: { issue: LeadIssue; indent: boolean; url: string | undefined }) {
+function Row({ issue, indent, issueUrl, openKey, onOpenIssue }: RowProps & { issue: LeadIssue; indent: boolean }) {
   const finished = issue.category === 'done'
   return (
     <div
@@ -191,6 +188,7 @@ function Row({ issue, indent, url }: { issue: LeadIssue; indent: boolean; url: s
         'hover:bg-muted/50 grid grid-cols-[auto_auto_1fr] items-center gap-2 py-0.5 pr-3 pl-3 text-sm @3xl:grid-cols-[7rem_auto_auto_1fr]',
         indent && 'pl-8',
         finished && 'opacity-60',
+        openKey === issue.key && 'bg-primary/8',
       )}
     >
       <span className="hidden min-w-0 text-xs @3xl:block">
@@ -204,12 +202,17 @@ function Row({ issue, indent, url }: { issue: LeadIssue; indent: boolean; url: s
       </span>
       <span className="flex items-center gap-1.5">
         <TypeIcon issue={issue} />
-        <IssueKey issueKey={issue.key} url={url} />
+        <IssueKey issueKey={issue.key} url={issueUrl(issue.key)} />
       </span>
       <span className="flex min-w-0 items-center gap-2">
-        <span className={cn('min-w-0 truncate', finished && 'line-through')} title={issue.summary}>
+        <button
+          type="button"
+          title={issue.summary}
+          onClick={() => onOpenIssue(issue.key)}
+          className={cn('min-w-0 truncate rounded text-left hover:underline', focusRing, finished && 'line-through')}
+        >
           {issue.summary}
-        </span>
+        </button>
       </span>
     </div>
   )
