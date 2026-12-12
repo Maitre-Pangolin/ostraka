@@ -4,6 +4,7 @@ import { homedir } from 'node:os'
 import { parseArgs } from 'node:util'
 import {
   addPerson,
+  editPerson,
   findPeople,
   getPerson,
   ignorePerson,
@@ -20,8 +21,9 @@ import type { Io } from './main.ts'
 export const PEOPLE_USAGE = `  ostraka people find <name|id|alias|email|handle> [--json]
                                 Look a colleague up in the People directory (before any MCP lookup)
   ostraka people add <name> [--id <id>] [--email <email>] [--alias <alias>]... [--slack-id <id>]
-                     [--slack-handle <handle>] [--gitlab <username>] [--jira <account id>] [--ignored] [--json]
+                     [--slack-handle <handle>] [--gitlab <username>] [--jira <account id>] [--team] [--ignored] [--json]
                                 Add a Person; the id defaults to the name as lowercase-hyphenated words.
+                                --team puts them on the team (the Lead section's Team tab);
                                 --ignored records someone skills must not offer to add again
   ostraka people show <id> [--json]
                                 Print a Person's name, aliases, email and identities
@@ -30,8 +32,11 @@ export const PEOPLE_USAGE = `  ostraka people find <name|id|alias|email|handle> 
                                 Record identities looked up again by email; the others stay as cached
   ostraka people ignore <id> [--json]
                                 Mark a Person ignored: no skill offers to add or fill them again
-  ostraka people list [--stubs] [--json]
-                                Everyone in the People directory; --stubs only Stub Persons (no email, not ignored)
+  ostraka people team <id> [--off] [--json]
+                                Put a Person on the team (the Lead section's Team tab); --off takes them off it
+  ostraka people list [--stubs | --team] [--json]
+                                Everyone in the People directory; --stubs only Stub Persons (no email, not ignored),
+                                --team only the team
   ostraka people rename <id> <new id> [--name <name>] [--dry-run] [--json]
                                 Give a Person a new id (and name, the old one kept as an alias), rewriting every
                                 Mention in Todos, Notes and Dev logs. --dry-run counts them and writes nothing
@@ -39,9 +44,15 @@ export const PEOPLE_USAGE = `  ostraka people find <name|id|alias|email|handle> 
                                 Merge a Person into another: Mentions rewritten, name kept as an alias
 `
 
-/** `id  Name  email`, `(ignored)` last for someone on the ignore list. */
+/** `id  Name  email`, then `(team)` for a team member and `(ignored)` for someone on the ignore list. */
 const personLine = (person: Person) =>
-  [person.id, person.name, ...(person.email ? [person.email] : []), ...(person.ignored ? ['(ignored)'] : [])].join('  ')
+  [
+    person.id,
+    person.name,
+    ...(person.email ? [person.email] : []),
+    ...(person.team ? ['(team)'] : []),
+    ...(person.ignored ? ['(ignored)'] : []),
+  ].join('  ')
 
 function slackText({ slackHandle, slackId }: Person): string | undefined {
   if (!slackHandle) return slackId
@@ -56,6 +67,7 @@ function personCard(person: Person): string {
     ['Slack', slackText(person)],
     ['GitLab', person.gitlabUsername],
     ['Jira', person.jiraAccountId],
+    ['Team', person.team && 'yes'],
     ['Ignored', person.ignored && 'yes'],
   ]
   const shown = rows.filter((row): row is [string, string] => Boolean(row[1]))
@@ -76,6 +88,8 @@ export async function peopleCommand(args: string[], io: Io): Promise<number> {
     options: {
       json: { type: 'boolean' },
       stubs: { type: 'boolean' },
+      team: { type: 'boolean' },
+      off: { type: 'boolean' },
       name: { type: 'string' },
       'dry-run': { type: 'boolean' },
       id: { type: 'string' },
@@ -113,6 +127,7 @@ export async function peopleCommand(args: string[], io: Io): Promise<number> {
         name: words.join(' '),
         ...(values.id && { id: values.id }),
         aliases: values.alias ?? [],
+        ...(values.team && { team: true }),
         ...(values.ignored && { ignored: true }),
       },
       options,
@@ -135,9 +150,16 @@ export async function peopleCommand(args: string[], io: Io): Promise<number> {
     print(person, `Ignored ${personLine(person)}`)
     return 0
   }
-  if (action === 'list' && words.length === 0) {
-    const people = values.stubs ? await listStubPeople(options) : await listPeople(options)
-    const none = values.stubs ? 'No Stub Persons.' : 'The People directory is empty.'
+  if (action === 'team' && words.length === 1) {
+    const person = await editPerson(words[0]!, { team: !values.off }, options)
+    print(person, `${values.off ? 'Off the team' : 'On the team'}: ${personLine(person)}`)
+    return 0
+  }
+  if (action === 'list' && words.length === 0 && !(values.stubs && values.team)) {
+    const people = values.stubs
+      ? await listStubPeople(options)
+      : (await listPeople(options)).filter((person) => !values.team || person.team)
+    const none = values.stubs ? 'No Stub Persons.' : values.team ? 'Nobody is on the team.' : 'The People directory is empty.'
     print(people, people.length ? people.map(personLine).join('\n') : none)
     return 0
   }

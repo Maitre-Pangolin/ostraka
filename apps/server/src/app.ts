@@ -11,6 +11,8 @@ import { contentEvents, type ContentEvents } from './content-events.ts'
 import type { Credentials } from './keychain.ts'
 import { devlogRoutes } from './devlogs.ts'
 import { historyRoutes } from './history.ts'
+import type { Lead } from './lead/lead.ts'
+import { leadRoutes } from './lead/routes.ts'
 import { noteRoutes } from './notes.ts'
 import { mentionRoutes, peopleRoutes } from './people.ts'
 import { noReferenceLookup, referenceRoutes, type ReferenceLookup } from './references.ts'
@@ -42,13 +44,25 @@ export type AppOptions = {
   references?: ReferenceLookup
   /** The server's search index (`startSearch()`). Without one, each search builds a throwaway index in memory. */
   search?: Pick<Search, 'search'>
+  /** The Lead section's tree of the team's Jira work (`leadService()`). None by default: nothing is fetched. */
+  lead?: Lead
 }
 
 const ALLOWED_HOSTS = new Set([`${HOSTNAME}:${PORT}`, `localhost:${PORT}`])
 const ALLOWED_ORIGINS = new Set([...ALLOWED_HOSTS].map((host) => `http://${host}`))
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
-/** API writes that change no content, so schedule no Snapshot. */
-const changesNoContent = (path: string) => path.startsWith('/api/activity/')
+/** API writes that change no content, so schedule no Snapshot: the work overview's and the Lead section's. */
+const changesNoContent = (path: string) => path.startsWith('/api/activity/') || path.startsWith('/api/lead/')
+
+/** No Lead section: off, fetching nothing. */
+const noLead: Lead = {
+  status: () => ({ state: 'off', reason: 'The Lead section is not running.', stale: false }),
+  connect: () => () => {},
+  setVisibility: () => {},
+  refresh: async () => {},
+  subscribe: () => () => {},
+  stop: () => {},
+}
 
 export function createApp({
   webDist,
@@ -60,6 +74,7 @@ export function createApp({
   activity = activityPoller({ sources: [], clock: { now: Date.now, setTimeout: () => () => {} } }),
   references = noReferenceLookup,
   search = throwawaySearch(content),
+  lead = noLead,
 }: AppOptions) {
   const app = new Hono()
 
@@ -79,7 +94,7 @@ export function createApp({
   })
 
   // Every API write goes through core to the content folder, so a successful one means the content changed;
-  // except the work overview's, which only report a window's visibility or ask for a Refresh.
+  // except the work overview's and the Lead section's, which report a window's visibility, ask for a Refresh or go to Jira.
   app.use('/api/*', async (c, next) => {
     await next()
     if (!SAFE_METHODS.has(c.req.method) && c.res.ok && !changesNoContent(c.req.path)) onContentChange?.()
@@ -97,30 +112,35 @@ export function createApp({
   app.route('/api/mentions', mentionRoutes(content))
   app.route('/api/search', searchRoutes(search, content))
 
-  // Live updates: one stream of `{kind, id?}` changes, to content and to the work overview (`{ kind: 'activity',
-  // id: source }`). `ready` comes first, once changes are being watched.
+  // Live updates: one stream of `{kind, id?}` changes, to content, to the work overview (`{ kind: 'activity',
+  // id: source }`) and to the Lead section's tree (`{ kind: 'lead' }`). `ready` comes first, once changes are being watched.
   app.get('/api/events', (c) =>
     streamSSE(c, async (stream) => {
       const closed = new Promise<void>((resolve) => stream.onAbort(resolve))
       const send = (change: object) => void stream.writeSSE({ data: JSON.stringify(change) })
       const unsubscribe = await events.subscribe(send)
       const unsubscribeActivity = activity.subscribe(send)
-      // `?client=` names the window, which then reports its visibility to the work overview's schedule.
+      const unsubscribeLead = lead.subscribe(send)
+      // `?client=` names the window, which then reports its visibility to the work overview's and Lead's schedules.
       const client = c.req.query('client')
       const disconnect = client ? activity.connect(client) : undefined
+      const disconnectLead = client ? lead.connect(client) : undefined
       try {
         await stream.writeSSE({ event: 'ready', data: '' })
         await closed
       } finally {
         unsubscribe()
         unsubscribeActivity()
+        unsubscribeLead()
         disconnect?.()
+        disconnectLead?.()
       }
     }),
   )
 
   app.route('/api/backup', backupRoutes(content))
   app.route('/api/activity', activityRoutes(activity, reloadCredentials))
+  app.route('/api/lead', leadRoutes(lead))
   app.route('/api/settings', settingsRoutes(content, credentials))
   app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404))
 

@@ -28,6 +28,16 @@ export const ConfigSchema = z.looseObject({
       my_tickets_jql: z.string().min(1).optional(),
     })
     .optional(),
+  lead: z
+    .object({
+      /** The Atlassian Team the Lead section shows: the Team field's id (a UUID); its name comes from the field. */
+      team_id: z.guid().optional(),
+      /** The scope of every Lead query, such as `project = ACME`: the Team field also matches other projects' items. */
+      jql: z.string().trim().min(1).optional(),
+      /** An optional extra filter on which RMIs are the tree's roots, such as `statusCategory != Done`. */
+      rmi_jql: z.string().trim().min(1).optional(),
+    })
+    .optional(),
   slack: z
     .object({
       /** The workspace's id (`T…`, as in app.slack.com/client/T…/): contact links then open the Slack desktop app. */

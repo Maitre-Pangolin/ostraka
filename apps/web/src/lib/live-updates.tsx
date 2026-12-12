@@ -3,13 +3,12 @@
 // second client store. Query keys therefore start with the content kind: `['todos', …]`, `['notes', id]`.
 // A Markdown item's event carries the version it has now: a query already holding that item at that version (the
 // answer to this window's own save) is left alone.
-// The work overview's sources arrive the same way, as `{ kind: 'activity', id: source }`.
+// The work overview's sources arrive the same way, as `{ kind: 'activity', id: source }`, and the Lead section's tree
+// as `{ kind: 'lead' }`.
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { applyChange, type LiveChange } from './apply-change'
-
-/** This window, as the server knows it: the work overview polls faster while any window is visible. */
-const CLIENT = crypto.randomUUID()
+import { CLIENT, LIVE_READY } from './client'
 
 /** Tells the server whether this window shows the app. It owns the polling schedule; the window only reports. */
 function reportVisibility() {
@@ -36,6 +35,7 @@ export function LiveUpdates() {
     // only from its stream, so it reports its visibility again.
     events.addEventListener('ready', () => {
       reportVisibility()
+      window.dispatchEvent(new Event(LIVE_READY))
       void queryClient.invalidateQueries()
     })
     document.addEventListener('visibilitychange', reportVisibility)

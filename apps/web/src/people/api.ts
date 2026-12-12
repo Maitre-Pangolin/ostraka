@@ -73,8 +73,10 @@ export function useEditPerson() {
 }
 
 /** A Person as the edit leaves them, for the optimistic change: core does the same, and validates. */
-function applyEdit(person: Person, { name, aliases, ...identities }: PersonEdit): Person {
+function applyEdit(person: Person, { name, aliases, team, ...identities }: PersonEdit): Person {
   const edited: Person = { ...person, ...(name !== undefined && { name }), ...(aliases !== undefined && { aliases }) }
+  if (team === true) edited.team = true
+  else if (team === false) delete edited.team
   for (const [key, value] of Object.entries(identities) as [keyof typeof identities, string | null | undefined][]) {
     if (value === null) delete edited[key]
     else if (value !== undefined) edited[key] = value

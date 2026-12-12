@@ -4,6 +4,7 @@ export type { JiraOverview, JiraTicket } from './activity/jira.ts'
 export type { Activity, SourceStatus } from './activity/poller.ts'
 export { workOverview, type WorkOverviewOptions } from './activity/work-overview.ts'
 export { createApp, HOSTNAME, PORT, type AppOptions } from './app.ts'
+export { LEAD_POLL_MS, leadService, type Lead, type LeadOptions } from './lead/lead.ts'
 export {
   KEYCHAIN_ITEMS,
   liveCredentials,

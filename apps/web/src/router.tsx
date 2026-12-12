@@ -1,9 +1,11 @@
 import { parseDevlogsView } from '@ostraka/core/devlog-days'
+import { parseLeadView } from '@ostraka/core/lead'
 import { parseNotesView } from '@ostraka/core/note-schema'
 import { parseSketchesView } from '@ostraka/core/sketch-schema'
 import { parseTodosView } from '@ostraka/core/todo-filter'
 import { createRootRoute, createRoute, createRouter, redirect } from '@tanstack/react-router'
 import { DevlogsView } from './devlogs/devlogs-view'
+import { LeadView } from './lead/lead-view'
 import { NotesView } from './notes/notes-view'
 import { PeopleView } from './people/people-view'
 import { SettingsView } from './settings/settings-view'
@@ -33,6 +35,8 @@ const routeTree = rootRoute.addChildren([
   createRoute({ getParentRoute: () => rootRoute, path: '/devlogs', validateSearch: parseDevlogsView, component: DevlogsView }),
   // The open Sketch and its mode live in search params; without one the view opens on its list.
   createRoute({ getParentRoute: () => rootRoute, path: '/sketches', validateSearch: parseSketchesView, component: SketchesView }),
+  // The tab, the open issue and the filter live in search params, so a filtered view of the team's work can be linked.
+  createRoute({ getParentRoute: () => rootRoute, path: '/lead', validateSearch: parseLeadView, component: LeadView }),
   createRoute({ getParentRoute: () => rootRoute, path: '/tags', component: TagsView }),
   createRoute({ getParentRoute: () => rootRoute, path: '/people', component: PeopleView }),
   createRoute({ getParentRoute: () => rootRoute, path: '/settings', component: SettingsView }),

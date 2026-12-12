@@ -65,6 +65,10 @@ _Avoid_: Contact, user, member
 The machine-wide list of Persons and their identities in each Activity source.
 _Avoid_: Address book, contacts, roster
 
+**Team**:
+The Persons flagged as members of the user's team in the People directory, matched to Jira by their account ID; the Lead section's Team tab lists their work.
+_Avoid_: Squad, crew, reports
+
 **Stub Person**:
 A Person with no email who isn't ignored, usually added by picking "Add Person" for a new Mention; the `people` skill fills in their identities.
 _Avoid_: Placeholder, draft person
@@ -86,3 +90,11 @@ _Avoid_: Integration, connector, feed
 **Reference**:
 A pointer from a Todo, Note or Dev log to a merge request or Jira issue, written as that system's own token: `group/project!<iid>` or `<KEY>-<number>`.
 _Avoid_: Link, autolink (a Reference is stored as text, not as a URL)
+
+**Lead**:
+The section where the user, as team lead, sees the team's Jira work live: the tree of RMIs, Epics, work items and sub-tasks, and who is working on what. Nothing in it is stored in the content folder.
+_Avoid_: Dashboard, board, manager view
+
+**RMI**:
+A roadmap item: the Jira issue type at hierarchy level 2, above Epics, that roots the Lead section's tree.
+_Avoid_: Initiative, theme

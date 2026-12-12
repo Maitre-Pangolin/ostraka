@@ -36,6 +36,9 @@ jira:
   cloud_id: 0b6e4f0a-3c1d-4e7b-9a8f-2d5c6b7a8e9f
   board_id: 42
   my_tickets_jql: assignee = currentUser()
+lead:
+  team_id: 7d3c2b1a-0f9e-4d8c-b7a6-5e4d3c2b1a09
+  jql: project = TEAM
 slack:
   team_id: T01XYZ9AB
 `)
@@ -51,6 +54,7 @@ slack:
         board_id: 42,
         my_tickets_jql: 'assignee = currentUser()',
       },
+      lead: { team_id: '7d3c2b1a-0f9e-4d8c-b7a6-5e4d3c2b1a09', jql: 'project = TEAM' },
       slack: { team_id: 'T01XYZ9AB' },
     })
   })
@@ -60,6 +64,7 @@ slack:
       content: { path: join(home, 'ostraka-content'), source: 'default' },
       gitlab: {},
       jira: {},
+      lead: {},
       slack: {},
     })
   })

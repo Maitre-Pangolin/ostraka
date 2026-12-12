@@ -16,6 +16,7 @@ export function settingsRoutes(content: ContentRootOptions, credentials: Credent
         content: await locateContentRoot(content),
         gitlab: config.gitlab ?? {},
         jira: config.jira ?? {},
+        lead: config.lead ?? {},
         slack: config.slack ?? {},
         keychain: (Object.entries(KEYCHAIN_ITEMS) as [CredentialName, string][]).map(([name, item]) => ({
           name,

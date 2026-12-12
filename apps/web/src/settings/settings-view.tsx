@@ -52,6 +52,11 @@ export function SettingsView() {
             <Row label="Board">{data.jira.board_id}</Row>
             <Row label="My tickets JQL">{data.jira.my_tickets_jql}</Row>
           </Section>
+          <Section title="Lead">
+            <Row label="Team ID">{data.lead.team_id}</Row>
+            <Row label="Scope JQL">{data.lead.jql}</Row>
+            <Row label="RMI JQL">{data.lead.rmi_jql}</Row>
+          </Section>
           <Section title="Slack">
             <Row label="Team ID">{data.slack.team_id}</Row>
           </Section>

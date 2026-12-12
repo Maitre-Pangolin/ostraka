@@ -153,8 +153,8 @@ export function PersonHeading({ name, id, stub }: { name: string; id: string; st
 }
 
 /** A muted outline pill after a Person's name: "Incomplete" for a Stub Person, "Ignored" in the People view. */
-export function PersonPill({ children }: { children: ReactNode }) {
-  return <span className="text-muted-foreground shrink-0 rounded-full border px-1.5 py-px text-[11px]">{children}</span>
+export function PersonPill({ children, className }: { children: ReactNode; className?: string }) {
+  return <span className={cn('text-muted-foreground shrink-0 rounded-full border px-1.5 py-px text-[11px]', className)}>{children}</span>
 }
 
 function ContactRow({ icon, label, value, href }: { icon: ReactNode; label: string; value?: string; href?: string }) {

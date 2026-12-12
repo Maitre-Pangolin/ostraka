@@ -110,6 +110,26 @@ describe('ostraka people', () => {
     ])
   })
 
+  it('puts a Person on the team and takes them off it, and lists the team with --team', async () => {
+    await ostraka('people', 'add', 'Milena S', '--id', 'milena-s', '--team')
+    await ostraka('people', 'add', 'Bram Okonkwo', '--email', 'bram@corp.example')
+    expect(await ostraka('people', 'team', 'bram-okonkwo')).toEqual({
+      code: 0,
+      stdout: 'On the team: bram-okonkwo  Bram Okonkwo  bram@corp.example  (team)\n',
+      stderr: '',
+    })
+    expect((await ostraka('people', 'list', '--team')).stdout).toBe(
+      'bram-okonkwo  Bram Okonkwo  bram@corp.example  (team)\nmilena-s  Milena S  (team)\n',
+    )
+    expect((await ostraka('people', 'show', 'milena-s')).stdout).toBe('milena-s  Milena S\n  Team     yes\n')
+    expect(JSON.parse((await ostraka('people', 'team', 'milena-s', '--off', '--json')).stdout)).toEqual({
+      id: 'milena-s',
+      name: 'Milena S',
+      aliases: [],
+    })
+    expect((await ostraka('people', 'list', '--team')).stdout).toBe('bram-okonkwo  Bram Okonkwo  bram@corp.example  (team)\n')
+  })
+
   it('ignores a Person, taking them off the Stub Persons', async () => {
     await ostraka('people', 'add', 'Zoe P', '--id', 'zoe-p')
     expect(await ostraka('people', 'ignore', 'zoe-p')).toEqual({ code: 0, stdout: 'Ignored zoe-p  Zoe P  (ignored)\n', stderr: '' })
